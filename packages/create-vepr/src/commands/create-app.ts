@@ -16,9 +16,12 @@ export type DownloadTemplateFn = (
   options: { dir: string; force?: boolean },
 ) => Promise<unknown>;
 
+export type SkillInstallerFn = (cwd: string) => Promise<void>;
+
 export interface CreateAppOptions {
   downloader?: DownloadTemplateFn;
   updateChecker?: UpdateCheckerFn;
+  skillInstaller?: SkillInstallerFn;
 }
 
 function detectPackageManager(): "bun" | "pnpm" | "yarn" | "npm" {
@@ -45,6 +48,12 @@ function packageManagerCommands(pm: "bun" | "pnpm" | "yarn" | "npm"): {
   }
 }
 
+function skillInstallCommand(pm: "bun" | "pnpm" | "yarn" | "npm"): string {
+  return pm === "bun"
+    ? "bunx skills add vepr-lab/vepr"
+    : "npx skills add vepr-lab/vepr";
+}
+
 function runCommand(command: string, cwd: string): Promise<void> {
   const [cmd, ...args] = command.split(" ");
   if (!cmd) return Promise.resolve();
@@ -68,6 +77,7 @@ export class CreateAppCommand extends Command {
 
   private readonly downloader: DownloadTemplateFn;
   private readonly updateChecker?: UpdateCheckerFn;
+  private readonly skillInstaller?: SkillInstallerFn;
 
   constructor(
     context: ConstructorParameters<typeof Command>[0],
@@ -78,6 +88,7 @@ export class CreateAppCommand extends Command {
       options.downloader ??
       ((source, opts) => downloadTemplate(source, { ...opts, dir: opts.dir }));
     this.updateChecker = options.updateChecker;
+    this.skillInstaller = options.skillInstaller;
   }
 
   async handle(input: CommandInput, output: Output): Promise<number> {
@@ -174,6 +185,28 @@ export class CreateAppCommand extends Command {
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         output.warn(`Could not install dependencies automatically: ${message}`);
+      }
+    }
+
+    const installSkill = await output.confirm(
+      "Install the Vepr AI Agent Skill (skills.sh)?",
+      { default: false },
+    );
+
+    if (installSkill) {
+      const skillCmd = skillInstallCommand(pm);
+      try {
+        if (this.skillInstaller) {
+          await this.skillInstaller(targetPath);
+        } else {
+          await runCommand(skillCmd, targetPath);
+        }
+        output.success("Vepr AI Agent Skill installed.");
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        output.warn(
+          `Could not install Vepr AI Agent Skill automatically: ${message}`,
+        );
       }
     }
 

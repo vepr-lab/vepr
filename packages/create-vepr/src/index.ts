@@ -8,10 +8,16 @@ import {
 import {
   CreateAppCommand,
   type DownloadTemplateFn,
+  type SkillInstallerFn,
 } from "./commands/create-app.js";
 import { checkForUpdate, type UpdateCheckerFn } from "./update-check.js";
 
-export { CreateAppCommand, type DownloadTemplateFn, type UpdateCheckerFn };
+export {
+  CreateAppCommand,
+  type DownloadTemplateFn,
+  type SkillInstallerFn,
+  type UpdateCheckerFn,
+};
 
 export class CreateVeprProvider extends ServiceProvider {
   constructor(
@@ -19,14 +25,15 @@ export class CreateVeprProvider extends ServiceProvider {
     private readonly options: {
       downloader?: DownloadTemplateFn;
       updateChecker?: UpdateCheckerFn;
+      skillInstaller?: SkillInstallerFn;
     } = {},
   ) {
     super(container);
   }
 
   override commands(): CommandEntry[] {
-    const { downloader, updateChecker } = this.options;
-    if (!downloader && !updateChecker) {
+    const { downloader, updateChecker, skillInstaller } = this.options;
+    if (!downloader && !updateChecker && !skillInstaller) {
       return [CreateAppCommand];
     }
     return [
@@ -34,7 +41,7 @@ export class CreateVeprProvider extends ServiceProvider {
         constructor(
           context: ConstructorParameters<typeof CreateAppCommand>[0],
         ) {
-          super(context, { downloader, updateChecker });
+          super(context, { downloader, updateChecker, skillInstaller });
         }
       },
     ];
@@ -60,6 +67,7 @@ export interface RunCreateVeprOptions {
   output?: Output;
   downloader?: DownloadTemplateFn;
   updateChecker?: UpdateCheckerFn;
+  skillInstaller?: SkillInstallerFn;
 }
 
 export async function runCreateVepr(
@@ -76,6 +84,7 @@ export async function runCreateVepr(
         new CreateVeprProvider(c, {
           downloader: options.downloader,
           updateChecker,
+          skillInstaller: options.skillInstaller,
         }),
     )
     .create();

@@ -111,6 +111,19 @@ Inside an application directory, you can also run the Vepr console CLI:
 bun vepr list
 ```
 
+## Working with AI coding agents
+
+When building or maintaining Vepr applications with AI coding assistants,
+install the official Vepr Agent Skill so your assistant has accurate guidance on
+`@vepr/*` APIs, `lib/vepr.ts` composition, ORM patterns, authentication, and
+CLI commands:
+
+```bash
+npx skills add vepr-lab/vepr
+```
+
+See [Vepr Agent Skill](../skills/README.md) for manual installation options.
+
 ## Related documentation
 
 For more details on monorepo architecture and runtime boundaries:

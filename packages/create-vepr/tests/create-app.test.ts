@@ -43,6 +43,7 @@ describe("create-vepr", () => {
 
   it("scaffolds a project directory using the default command and updates package.json", async () => {
     const output = new BufferedOutput();
+    output.queueAnswer("n");
     const downloaded: Array<{ source: string; dir: string }> = [];
 
     const code = await runCreateVepr({
@@ -98,6 +99,7 @@ describe("create-vepr", () => {
 
     const acceptedOutput = new BufferedOutput();
     acceptedOutput.queueAnswer("y");
+    acceptedOutput.queueAnswer("n");
     const acceptedCode = await runCreateVepr({
       argv: ["my-app", "--no-install"],
       root,
@@ -114,5 +116,28 @@ describe("create-vepr", () => {
     expect(isNewerVersion("0.1.0", "0.2.0")).toBe(true);
     expect(isNewerVersion("0.1.0", "0.1.0")).toBe(false);
     expect(isNewerVersion("1.0.0", "0.9.9")).toBe(false);
+  });
+
+  it("asks whether to install the Vepr AI Agent Skill and invokes skillInstaller when confirmed", async () => {
+    const output = new BufferedOutput();
+    output.queueAnswer("y");
+    const installedIn: string[] = [];
+
+    const code = await runCreateVepr({
+      argv: ["my-app", "--no-install"],
+      root,
+      output,
+      updateChecker: async () => null,
+      downloader: async (_source, opts) => {
+        fs.mkdirSync(opts.dir, { recursive: true });
+      },
+      skillInstaller: async (cwd) => {
+        installedIn.push(cwd);
+      },
+    });
+
+    expect(code).toBe(0);
+    expect(installedIn).toEqual([path.join(root, "my-app")]);
+    expect(output.text()).toContain("Vepr AI Agent Skill installed.");
   });
 });
