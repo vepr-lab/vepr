@@ -1,4 +1,6 @@
-[![skills.sh](https://www.skills.sh/b/vepr-lab/vepr)](https://www.skills.sh/b/vepr-lab/vepr)
+[![CI](https://github.com/vepr-lab/vepr/actions/workflows/ci.yml/badge.svg)](https://github.com/vepr-lab/vepr/actions/workflows/ci.yml)
+[![Release](https://github.com/vepr-lab/vepr/actions/workflows/release.yml/badge.svg)](https://github.com/vepr-lab/vepr/actions/workflows/release.yml)
+[![skills.sh](https://www.skills.sh/b/vepr-lab/vepr)](https://www.skills.sh/vepr-lab/vepr)
 
 # Vepr Framework
 
@@ -23,7 +25,7 @@ The monorepo contains the core packages that form the Vepr ecosystem:
 | [`@vepr/mail`](packages/mail)                        | Mail delivery: Mailer port contracts, recipient normalization, and pluggable transport adapters.                                                                                      |
 | [`@vepr/settings`](packages/settings)                | Settings: Persisted database key-value preferences with cache integration and schema management.                                                                                      |
 | [`@vepr/storage`](packages/storage)                  | Storage: Unified file storage service, path-traversal security guards, and local/S3 provider contracts.                                                                               |
-| [`@vepr/ui`](packages/vepr-ui) | UI components: Shared design system, React component library, and theme provider. |
+| [`@vepr/ui`](packages/vepr-ui)                       | UI components: Shared design system, React component library, and theme provider.                                                                                                     |
 | [`create-vepr`](packages/create-vepr)                | Scaffolding CLI: Interactive and non-interactive project generator for new Vepr applications (`basic-next` for Next.js).                                                              |
 | [`@vepr/translatable`](packages/vepr-translatable)   | ORM trait: Polymorphic multilingual model attribute translations.                                                                                                                     |
 | [`@vepr/taggable`](packages/vepr-taggable)           | ORM trait: Polymorphic tagging with localized tag names and query scopes.                                                                                                             |
