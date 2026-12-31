@@ -1,0 +1,35 @@
+{
+  "name": "vepr",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "prepare": "husky",
+    "build": "bun run build:packages",
+    "build:packages": "bun --filter './packages/**' build",
+    "dev": "bun --filter './packages/**' dev",
+    "check": "biome check .",
+    "check:write": "biome check --write .",
+    "check:docs": "node docs/scripts/check-docs.mjs",
+    "test": "bun --filter './packages/**' --filter './apps/**' test",
+    "changeset": "changeset",
+    "version-packages": "changeset version"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/cli": "^3.0.3",
+    "@types/node": "^24",
+    "husky": "^9.1.7",
+    "rimraf": "^6.1.3",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "templates/*"
+  ]
+}

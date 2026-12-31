@@ -1,0 +1,11 @@
+{
+  "title": "Vepr Documentation",
+  "pages": [
+    "index",
+    "getting-started",
+    "fundamentals",
+    "guides",
+    "tutorials",
+    "reference"
+  ]
+}

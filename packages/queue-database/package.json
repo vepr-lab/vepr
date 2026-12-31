@@ -1,0 +1,55 @@
+{
+  "name": "@vepr/queue-database",
+  "version": "0.0.1",
+  "description": "SQL database driver for @vepr/core background job queue",
+  "author": "Damian Miller",
+  "bugs": "https://github.com/vepr-lab/vepr/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vepr-lab/vepr.git",
+    "directory": "packages/queue-database"
+  },
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./migrations": {
+      "types": "./dist/migrations/index.d.ts",
+      "default": "./dist/migrations/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "rimraf dist",
+    "build": "rimraf dist && tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vepr/core": "0.0.1"
+  },
+  "peerDependencies": {
+    "@vepr/orm": "^0.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@vepr/orm": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@vepr/orm": "0.0.1",
+    "knex": "^3.3.0",
+    "rimraf": "^6.1.3",
+    "typescript": "6.0.3",
+    "vitest": "^5.0.0"
+  }
+}

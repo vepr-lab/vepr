@@ -1,0 +1,57 @@
+{
+  "name": "@vepr/auth",
+  "version": "0.0.1",
+  "description": "Authentication, session management, and crypto adapters for Vepr",
+  "author": "Damian Miller",
+  "bugs": "https://github.com/vepr-lab/vepr/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vepr-lab/vepr.git",
+    "directory": "packages/auth"
+  },
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./models": {
+      "types": "./dist/models/index.d.ts",
+      "default": "./dist/models/index.js"
+    },
+    "./migrations": {
+      "types": "./dist/migrations/index.d.ts",
+      "default": "./dist/migrations/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "rimraf dist",
+    "build": "rimraf dist && tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@oslojs/binary": "^1.0.0",
+    "@oslojs/crypto": "^1.0.1",
+    "@oslojs/encoding": "^1.1.0",
+    "@vepr/orm": "0.0.1",
+    "@vepr/core": "0.0.1",
+    "bcryptjs": "^3.0.3"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^24",
+    "better-sqlite3": "^13.0.3",
+    "knex": "^3.1.0",
+    "rimraf": "^6.1.3",
+    "typescript": "6.0.3",
+    "vitest": "^5.0.0"
+  }
+}

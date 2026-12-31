@@ -1,0 +1,167 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vepr-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    name: Version PR & Publish with Changesets
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+
+          BUN_LOG=/tmp/bun-install.log
+
+          for i in 1 2 3; do
+            echo "bun install: attempt $i"
+            if bun install 2>&1 | tee "$BUN_LOG"; then
+              echo "bun install succeeded"
+              INSTALL_OK=1
+              break
+            else
+              echo "bun install failed (attempt $i)"
+              sleep $((i * 5))
+            fi
+          done
+
+          if [ -z "${INSTALL_OK:-}" ]; then
+            echo "::error::bun install failed after 3 attempts."
+            tail -n +1 "$BUN_LOG" || true
+            exit 1
+          fi
+
+          if [ ! -d "node_modules" ] || [ -z "$(ls -A node_modules 2>/dev/null)" ]; then
+            echo "::error::Dependency install failed (node_modules is missing or empty)."
+            exit 1
+          fi
+
+      - name: Check pending changesets
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          HAS_CHANGESETS="$(
+            find .changeset -maxdepth 1 -type f -name '*.md' ! -name 'README.md' | head -n 1 || true
+          )"
+          if [ -n "$HAS_CHANGESETS" ]; then
+            echo "has_changesets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changesets=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update Version Packages PR
+        if: steps.check.outputs.has_changesets == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          bun run version-packages
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B changeset-release/main
+
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "chore: version packages"
+            git push -f origin changeset-release/main
+          fi
+
+          EXISTING_PR="$(
+            gh pr list \
+              --head changeset-release/main \
+              --base main \
+              --state open \
+              --json number \
+              --jq '.[0].number // empty'
+          )"
+
+          if [ -z "$EXISTING_PR" ]; then
+            gh pr create \
+              --base main \
+              --head changeset-release/main \
+              --title "chore: version packages" \
+              --body "This PR was opened by the Release workflow to bump package versions and update changelogs via Changesets. Merging this PR will publish the updated packages to npm."
+          else
+            echo "Updated existing Version Packages PR #${EXISTING_PR}."
+          fi
+
+      - name: Build packages
+        if: steps.check.outputs.has_changesets == 'false'
+        run: bun run build
+
+      - name: Publish packages with Changesets
+        if: steps.check.outputs.has_changesets == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN || secrets.NODE_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BEFORE_TAGS="/tmp/tags-before.txt"
+          AFTER_TAGS="/tmp/tags-after.txt"
+          git tag --list | sort > "$BEFORE_TAGS"
+
+          bunx changeset publish
+
+          git push origin --tags
+
+          git tag --list | sort > "$AFTER_TAGS"
+          NEW_TAGS="$(comm -13 "$BEFORE_TAGS" "$AFTER_TAGS" || true)"
+
+          if [ -n "$NEW_TAGS" ]; then
+            while IFS= read -r TAG; do
+              [ -z "$TAG" ] && continue
+              if ! gh release view "$TAG" >/dev/null 2>&1; then
+                VERSION_PART="${TAG##*@}"
+                if [[ "$VERSION_PART" == *-* ]]; then
+                  gh release create "$TAG" --title "$TAG" --generate-notes --prerelease
+                else
+                  gh release create "$TAG" --title "$TAG" --generate-notes
+                fi
+              fi
+            done <<< "$NEW_TAGS"
+          fi

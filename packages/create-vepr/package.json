@@ -1,0 +1,42 @@
+{
+  "name": "create-vepr",
+  "version": "0.0.1",
+  "author": "Damian Miller",
+  "type": "module",
+  "description": "Initializer for Vepr Framework applications",
+  "license": "MIT",
+  "bugs": "https://github.com/vepr-lab/vepr/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vepr-lab/vepr.git",
+    "directory": "packages/create-vepr"
+  },
+  "bin": {
+    "create-vepr": "./bin/create-vepr.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "start": "node ./dist/index.js",
+    "build": "rimraf dist && tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vepr/core": "0.0.1",
+    "giget": "^3.3.2"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
