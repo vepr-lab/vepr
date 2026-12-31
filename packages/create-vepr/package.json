@@ -1,6 +1,6 @@
 {
   "name": "create-vepr",
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.0",
   "author": "Damian Miller",
   "type": "module",
   "description": "Initializer for Vepr Framework applications",
@@ -33,7 +33,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/core": "0.0.1",
+    "@vepr/core": "0.1.0-alpha.0",
     "giget": "^3.3.2"
   },
   "devDependencies": {

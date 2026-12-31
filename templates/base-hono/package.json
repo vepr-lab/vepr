@@ -9,8 +9,8 @@
     "vepr": "vepr"
   },
   "dependencies": {
-    "@vepr/core": "0.0.1",
-    "@vepr/orm": "0.0.1",
+    "@vepr/core": "0.1.0-alpha.0",
+    "@vepr/orm": "0.0.2-alpha.0",
     "better-sqlite3": "^13.0.3",
     "hono": "^5.0.0"
   },

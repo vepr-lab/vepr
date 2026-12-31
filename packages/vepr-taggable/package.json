@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@vepr/translatable": "0.0.1",
-    "@vepr/orm": "0.0.1"
+    "@vepr/orm": "0.0.2-alpha.0"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.4.0",

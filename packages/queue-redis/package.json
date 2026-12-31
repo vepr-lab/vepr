@@ -1,6 +1,6 @@
 {
   "name": "@vepr/queue-redis",
-  "version": "0.0.1",
+  "version": "0.0.2-alpha.0",
   "description": "Redis driver for @vepr/core background job queue",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -30,7 +30,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/core": "0.0.1"
+    "@vepr/core": "0.1.0-alpha.0"
   },
   "devDependencies": {
     "@types/node": "^24",
