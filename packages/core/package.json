@@ -1,6 +1,6 @@
 {
   "name": "@vepr/core",
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.0",
   "description": "Core dependency injection container, event bus, and application lifecycle for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",

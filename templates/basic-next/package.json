@@ -12,9 +12,9 @@
     "vepr": "vepr"
   },
   "dependencies": {
-    "@vepr/auth": "0.0.1",
-    "@vepr/orm": "0.0.1",
-    "@vepr/core": "0.0.1",
+    "@vepr/auth": "0.0.2-alpha.0",
+    "@vepr/orm": "0.0.2-alpha.0",
+    "@vepr/core": "0.1.0-alpha.0",
     "better-sqlite3": "^13.0.3",
     "next": "16.5.3",
     "react": "19.3.0",
