@@ -66,8 +66,7 @@ export default config;
 Runtime secrets and infrastructure connection strings belong in `.env` (or your deployment platform's environment settings) and are read through `ConfigService`:
 
 ```ini
-# Database connection (better-sqlite3, pg, or mysql2)
-DB_CLIENT=better-sqlite3
+# Database connection (better-sqlite3, pg, or mysql2 via DATABASE_URL)
 DATABASE_URL=./data/app.sqlite
 
 # Application URL

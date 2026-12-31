@@ -3,9 +3,9 @@
 The `apps/` directory contains deployable applications, reference implementations,
 and web portals for the Vepr ecosystem.
 
-These applications demonstrate how the modular components of Vepr—such as the
+These applications demonstrate how the modular components of Vepr-such as the
 IoC container, Active Record ORM, authentication, RBAC, queues, and UI
-components—assemble within Next.js App Router environments.
+components-assemble within Next.js App Router environments.
 
 ## Architectural role
 

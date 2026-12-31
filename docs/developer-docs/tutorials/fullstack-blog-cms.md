@@ -9,7 +9,7 @@ Initialize a new Vepr application with `create-vepr` and install the database, a
 ```bash
 bun create vepr@latest acme-blog
 cd acme-blog
-bun add @vepr/orm @vepr/auth @vepr/translatable @vepr/taggable
+bun add @vepr/orm @vepr/auth @vepr/translatable @vepr/taggable zod
 ```
 
 Generate an encryption key for `@vepr/auth` and add it to `.env`:
@@ -31,20 +31,21 @@ Update the generated migration file in `migrations/` so `posts` stores the non-t
 
 ```ts
 // migrations/20261017000000_create_posts_table.ts
-import { type Migration, Schema } from "@vepr/orm";
+import type { Migration, Schema } from "@vepr/orm";
 
 export const createPostsTable: Migration = {
   name: "20261017000000_create_posts_table",
-  async up() {
-    await Schema.create("posts", (table) => {
-      table.increments("id").primary();
-      table.integer("author_id").notNullable().index();
-      table.boolean("is_published").notNullable().defaultTo(false);
-      table.timestamps(true, true);
+  async up(_db, schema: Schema) {
+    await schema.createTable("posts", (table) => {
+      table.increments("id").primaryKey();
+      table.text("author_id").notNull().index();
+      table.boolean("is_published").notNull().default(false);
+      table.timestamp("created_at").notNull().defaultNow();
+      table.timestamp("updated_at");
     });
   },
-  async down() {
-    await Schema.dropIfExists("posts");
+  async down(_db, schema: Schema) {
+    await schema.dropTable("posts");
   },
 };
 ```
@@ -80,7 +81,7 @@ export class Post extends Taggable(Translatable(Model)) {
   static override translatable = ["title", "slug", "content"];
 
   declare id: number;
-  declare author_id: number;
+  declare author_id: string;
   declare is_published: boolean;
   declare title: string;
   declare slug: string;
@@ -98,71 +99,147 @@ export class Post extends Taggable(Translatable(Model)) {
 
 ## Step 4: Wire the composition root (`lib/vepr.ts`)
 
-Register `DatabaseServiceProvider`, `AuthServiceProvider`, and `.withMigrations(appMigrations)` in `lib/vepr.ts`:
+Register `NextTransportServiceProvider`, `DatabaseServiceProvider`, `.withAuth()`, and `.withMigrations(appMigrations)` in `lib/vepr.ts`:
 
 ```ts
 // lib/vepr.ts
-import { AuthServiceProvider } from "@vepr/auth";
-import { DatabaseServiceProvider } from "@vepr/orm";
+import "@vepr/auth";
 import { Application } from "@vepr/core";
+import { NextTransportServiceProvider } from "@vepr/core/next";
+import { DatabaseServiceProvider } from "@vepr/orm";
 import { appMigrations } from "../migrations";
 
 export const app = Application.configure()
+  .use(NextTransportServiceProvider)
   .use(DatabaseServiceProvider)
-  .use(AuthServiceProvider)
+  .withAuth()
   .withMigrations(appMigrations)
   .create();
 
+let bootstrapPromise: Promise<void> | null = null;
+
 export async function bootstrap(): Promise<void> {
-  await app.bootstrap();
+  if (app.isBootstrapped()) {
+    return;
+  }
+  if (!bootstrapPromise) {
+    bootstrapPromise = app.bootstrap().catch((err) => {
+      bootstrapPromise = null;
+      throw err;
+    });
+  }
+  return bootstrapPromise;
 }
 ```
 
 ## Step 5: Create a Server Action to publish multilingual posts
 
-Write a Server Action in `app/actions/posts.ts` that verifies the authenticated session via `getCurrentSession()`, creates a `Post` with English and German translations, and attaches tags inside a single database transaction:
+Write a Server Action in `app/actions/posts.ts` that verifies the authenticated session via `getCurrentSession()`, validates the untrusted payload with `validateInput` from `@vepr/core/validation`, creates a `Post` with English and German translations, and attaches tags inside a single database transaction.
+
+Server Actions are public HTTP endpoints, so always treat their arguments as `unknown` and validate them on the server, even when the calling form is typed.
 
 ```ts
 // app/actions/posts.ts
 "use server";
 
 import { getCurrentSession } from "@vepr/auth";
-import { transaction } from "@vepr/orm";
 import { AppError, handleActionError, ok } from "@vepr/core";
-import { bootstrap } from "@/lib/vepr";
+import { validateInput } from "@vepr/core/validation";
+import { transaction } from "@vepr/orm";
+import { z } from "zod";
 import { Post } from "@/lib/models/post";
+import { bootstrap } from "@/lib/vepr";
 
-export interface CreatePostInput {
-  translations: {
-    en: { title: string; slug: string; content: string };
-    de: { title: string; slug: string; content: string };
-  };
-  tags: string[];
-}
+const translationSchema = z.object({
+  title: z.string().trim().min(3).max(200),
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Use lowercase letters, digits, and hyphens"),
+  content: z.string().trim().min(10),
+});
 
-export async function createPostAction(input: CreatePostInput) {
+const createPostSchema = z.object({
+  translations: z.object({
+    en: translationSchema,
+    de: translationSchema,
+  }),
+  tags: z.array(z.string().trim().min(1).max(50)).max(10).default([]),
+});
+
+export type CreatePostInput = z.input<typeof createPostSchema>;
+
+export async function createPostAction(input: unknown) {
   try {
     await bootstrap();
-    const session = await getCurrentSession();
 
-    if (!session?.user) {
+    const { session, user } = await getCurrentSession();
+    if (!session || !user) {
       throw AppError.Unauthorized("You must sign in before publishing a post.");
     }
 
+    const validated = await validateInput(createPostSchema, input);
+    if (!validated.success) {
+      // Returns { success: false, error: { code: "VALIDATION_ERROR", message, details } }
+      return validated;
+    }
+
+    const { translations, tags } = validated.data;
+
     const post = await transaction(async () => {
       const created = new Post({
-        author_id: session.user.id,
+        author_id: user.id,
         is_published: true,
       });
-      created.fillTranslations(input.translations);
+      created.fillTranslations(translations);
       await created.save();
-      await created.syncTags(input.tags);
+      await created.syncTags(tags);
       return created;
     });
 
     return ok({ id: post.id, slug: post.slug });
   } catch (e) {
     return handleActionError(e, "createPostAction");
+  }
+}
+```
+
+`validateInput` accepts Zod-compatible `safeParse` schemas, Standard Schema v1 validators (Valibot, ArkType), or plain validator functions, and always resolves to a Vepr `Result<T>`. On failure, `error.details` contains an array of `{ path, message }` issues (for example, `{ path: "translations.en.slug", message: "Use lowercase letters, digits, and hyphens" }`) that your form can map to field errors.
+
+### Validating `FormData` submissions
+
+When a `<form action={...}>` posts directly to a Server Action, convert the `FormData` with `formDataToObject` before validating. Use `z.coerce` for numeric or boolean fields because form values always arrive as strings:
+
+```ts
+// app/actions/comments.ts
+"use server";
+
+import { handleActionError, ok } from "@vepr/core";
+import { formDataToObject, validateInput } from "@vepr/core/validation";
+import { z } from "zod";
+import { bootstrap } from "@/lib/vepr";
+
+const addCommentSchema = z.object({
+  postId: z.coerce.number().int().positive(),
+  body: z.string().trim().min(2).max(2000),
+});
+
+export async function addCommentAction(formData: FormData) {
+  try {
+    await bootstrap();
+
+    const validated = await validateInput(
+      addCommentSchema,
+      formDataToObject(formData),
+    );
+    if (!validated.success) {
+      return validated;
+    }
+
+    // persist the comment with validated.data.postId and validated.data.body
+    return ok({ postId: validated.data.postId });
+  } catch (e) {
+    return handleActionError(e, "addCommentAction");
   }
 }
 ```

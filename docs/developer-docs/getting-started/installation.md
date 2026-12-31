@@ -36,20 +36,22 @@ When run in an interactive terminal without flags, `create-vepr` prompts you for
 
 Pass command-line flags to `create-vepr` for non-interactive setups or custom templates:
 
-| Flag                | Description                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `--name <name>`     | Specify the project name up front, skipping the interactive name prompt.                  |
-| `--template <name>` | Select a built-in template (`basic-next` for Next.js App Router, `base-hono` for Hono). |
-| `--example <url>`   | Scaffold from a GitHub repository URL or branch subfolder instead of a built-in template. |
-| `--choose`          | Force interactive template selection even when a default template is available.           |
-| `--skip-install`    | Generate project files without running package installation.                              |
-| `--help`, `-h`      | Print usage information and available flags.                                              |
+| Option / Argument | Description |
+| --- | --- |
+| `<projectDir>` | Optional target directory for the new application (prompts interactively when omitted). |
+| `--template=<name>` | Select a built-in template (`basic-next` for Next.js App Router, `base-hono` for Hono). Defaults to `basic-next`. |
+| `--no-install` | Generate project files without running package installation. |
+| `--help`, `-h` | Print usage information and available flags. |
+| `--version`, `-V` | Print the `create-vepr` CLI version. |
 
-For example, to scaffold a Next.js project non-interactively:
+For example, to scaffold a Next.js or Hono project non-interactively:
 
 ```bash
 # Next.js App Router starter
-bun create vepr@latest my-app --template basic-next
+bun create vepr@latest my-app --template=basic-next
+
+# Hono API starter
+bun create vepr@latest my-api --template=base-hono
 ```
 
 Once scaffolding finishes, start the development server:
@@ -82,7 +84,7 @@ bun add @vepr/orm better-sqlite3
 # Authentication, sessions, and optional RBAC
 bun add @vepr/auth @vepr/rbac
 
-# CLI and optional Redis cache driver
+# Optional Redis cache driver
 bun add @vepr/cache-redis
 
 # Internationalization, mail, settings, storage, and UI components
@@ -94,7 +96,7 @@ bun add @vepr/queue-database @vepr/queue-redis
 
 <!-- prettier-ignore -->
 > [!NOTE]
-> `@vepr/orm` declares database drivers (`better-sqlite3`, `pg`, `mysql2`) as optional peer dependencies. Install the driver that matches your `DB_CLIENT` configuration.
+> `@vepr/orm` declares database drivers (`better-sqlite3`, `pg`, `mysql2`) as optional peer dependencies. Install the driver that matches your `DATABASE_URL` configuration.
 
 ### 3. Enable TypeScript decorator metadata
 

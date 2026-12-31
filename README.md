@@ -67,17 +67,17 @@ bun dev
 Use `create-vepr` to initialize a new Vepr project with Next.js (`basic-next`):
 
 ```bash
-# Interactive setup (prompts for project name and template)
+# Interactive setup (prompts for project directory)
 bun create vepr my-app
 
 # Using the Next.js App Router template
-bun create vepr my-app --template basic-next
+bun create vepr my-app --template=basic-next
+
+# Using the Hono API template
+bun create vepr my-api --template=base-hono
 
 # Non-interactive without running package install
-bun create vepr my-app --template basic-next --skip-install
-
-# Using a GitHub repository as the template source
-bun create vepr my-app --example https://github.com/vepr-lab/vepr/tree/main/templates/basic-next
+bun create vepr my-app --template=basic-next --no-install
 ```
 
 You can also run scaffolding with other package managers (`pnpm create vepr`, `npx create-vepr`, or `yarn create vepr`).
