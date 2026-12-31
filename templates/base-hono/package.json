@@ -1,0 +1,23 @@
+{
+  "name": "base-hono",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot index.ts",
+    "typecheck": "tsc --noEmit",
+    "vepr": "vepr"
+  },
+  "dependencies": {
+    "@vepr/core": "0.0.1",
+    "@vepr/orm": "0.0.1",
+    "better-sqlite3": "^13.0.3",
+    "hono": "^5.0.0"
+  },
+  "devDependencies": {
+    "@hono/cli": "^1.0.0",
+    "@types/bun": "latest",
+    "@types/node": "^24",
+    "typescript": "6.0.3"
+  }
+}

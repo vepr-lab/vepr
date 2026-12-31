@@ -19,7 +19,8 @@ export function isControlFlowError(err: unknown): boolean {
   if (
     error.message === "NEXT_REDIRECT" ||
     error.message === "NEXT_NOT_FOUND" ||
-    error.digest === "NEXT_NOT_FOUND"
+    error.digest === "NEXT_NOT_FOUND" ||
+    error.digest === "VEPR_HONO_REDIRECT"
   ) {
     return true;
   }

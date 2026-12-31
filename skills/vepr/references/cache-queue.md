@@ -23,7 +23,7 @@ export const application = Application.configure()
   .create();
 
 const cache = await app(CACHE_PROVIDER);
-await cache.set("stats:home", { count: 42 }, 60_000);
+await cache.set("stats:home", { count: 42 }, 60);
 const cached = await cache.get<{ count: number }>("stats:home");
 await cache.delete("stats:home");
 ```

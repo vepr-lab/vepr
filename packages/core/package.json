@@ -69,6 +69,10 @@
       "types": "./dist/adapters/next/index.d.ts",
       "default": "./dist/adapters/next/index.js"
     },
+    "./hono": {
+      "types": "./dist/adapters/hono/index.d.ts",
+      "default": "./dist/adapters/hono/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
