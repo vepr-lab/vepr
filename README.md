@@ -6,7 +6,7 @@
 
 The [Vepr Framework](https://vepr.eu) _(vɛpər)_ is a modular TypeScript application framework for building structured, scalable applications with a cohesive application core, lifecycle, dependency injection, reusable modules, and framework adapters.
 
-Vepr provides an IoC dependency injection container, `ServiceProvider` lifecycle orchestration, Active Record ORM and migrations, authentication, RBAC, caching, schema validation, background job queues, rate limiting, internationalization, mail delivery, file storage, and an extensible CLI console. It integrates with **Next.js** (`@vepr/core/next`) and standalone **Node.js** or **Bun** runtimes (`@vepr/core/server`).
+Vepr provides an IoC dependency injection container, `ServiceProvider` lifecycle orchestration, Active Record ORM and migrations, authentication, RBAC, caching, schema validation, background job queues, rate limiting, internationalization, mail delivery, file storage, and an extensible CLI console. It integrates with **Next.js** (`@vepr/core/next`), **Hono** (`@vepr/core/hono`), and standalone **Node.js** or **Bun** runtimes (`@vepr/core/server`).
 
 ## Ecosystem packages
 
@@ -14,7 +14,7 @@ The monorepo contains the core packages that form the Vepr ecosystem:
 
 | Package                                              | Purpose                                                                                                                                                                               |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@vepr/core`](packages/core)                        | Foundation: IoC container, event bus, HTTP abstractions, config service, error handling, in-memory cache/queue/rate-limit, validation, CLI (`./cli`), and Next.js adapter (`./next`). |
+| [`@vepr/core`](packages/core)                        | Foundation: IoC container, event bus, HTTP abstractions, config service, error handling, in-memory cache/queue/rate-limit, validation, CLI (`./cli`), Next.js adapter (`./next`), and Hono adapter (`./hono`). |
 | [`@vepr/cache-redis`](packages/cache-redis)          | Caching driver: Redis/Upstash `ICacheProvider` adapter for `@vepr/core`.                                                                                                              |
 | [`@vepr/queue-database`](packages/queue-database)    | Queue driver: SQL database-backed `IJobQueue` adapter and migrations for `@vepr/core`.                                                                                                |
 | [`@vepr/queue-redis`](packages/queue-redis)          | Queue driver: Redis-backed `IJobQueue` adapter for `@vepr/core`.                                                                                                                      |
@@ -26,7 +26,7 @@ The monorepo contains the core packages that form the Vepr ecosystem:
 | [`@vepr/settings`](packages/settings)                | Settings: Persisted database key-value preferences with cache integration and schema management.                                                                                      |
 | [`@vepr/storage`](packages/storage)                  | Storage: Unified file storage service, path-traversal security guards, and local/S3 provider contracts.                                                                               |
 | [`@vepr/ui`](packages/vepr-ui)                       | UI components: Shared design system, React component library, and theme provider.                                                                                                     |
-| [`create-vepr`](packages/create-vepr)                | Scaffolding CLI: Interactive and non-interactive project generator for new Vepr applications (`basic-next` for Next.js).                                                              |
+| [`create-vepr`](packages/create-vepr)                | Scaffolding CLI: Interactive and non-interactive project generator for new Vepr applications (`basic-next` for Next.js, `base-hono` for Hono).                                         |
 | [`@vepr/translatable`](packages/vepr-translatable)   | ORM trait: Polymorphic multilingual model attribute translations.                                                                                                                     |
 | [`@vepr/taggable`](packages/vepr-taggable)           | ORM trait: Polymorphic tagging with localized tag names and query scopes.                                                                                                             |
 | [`@vepr/categorizable`](packages/vepr-categorizable) | ORM trait: Hierarchical polymorphic categorization and nested category trees.                                                                                                         |
@@ -57,7 +57,7 @@ bun dev
 
 - `apps/` - Deployable applications and web portals.
 - `packages/` - Shared framework packages (`@vepr/core`, `@vepr/orm`, `@vepr/auth`, `@vepr/rbac`, and more).
-- `templates/` - Starter project templates consumed by `create-vepr` (`basic-next`).
+- `templates/` - Starter project templates consumed by `create-vepr` (`basic-next`, `base-hono`).
 - `docs/` - Documentation sources:
   - `docs/developer-docs/` - Public developer guides, tutorials, and API references.
   - `docs/maintainer-notes/` - Architecture design, package authoring guidelines, and CI/CD release runbooks.

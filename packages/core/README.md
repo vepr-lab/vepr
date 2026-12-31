@@ -9,7 +9,7 @@ Core dependency injection container, event bus, application lifecycle, error han
 - **Event bus (`EventBus`)**: Typed pub/sub with `subscribe`, `once`, `unsubscribe`, `publish`, and `publishStrict` (raising an error or `AggregateError` on handler failure while always rethrowing framework control-flow signals).
 - **Domain errors and results (`AppError`, `Result<T>`)**: Transport-agnostic `ErrorCode` values, `ok()`, `handleActionError()`, `httpStatusForErrorCode()`, and `isControlFlowError()`.
 - **Configuration (`ConfigService`, `getVeprConfig`)**: Environment-seeded config store plus `jiti`-based `vepr.config.{ts,mjs,js}` loading on the server.
-- **HTTP transport ports and adapters**: `ICookieStore`, `IHttpRequestContext`, `verifySameOrigin`, in-memory fallbacks, and the Next.js adapter (`@vepr/core/next`).
+- **HTTP transport ports and adapters**: `ICookieStore`, `IHttpRequestContext`, `verifySameOrigin`, in-memory fallbacks, the Next.js adapter (`@vepr/core/next`), and the Hono adapter (`@vepr/core/hono`).
 - **Cache (`ICacheProvider`, `MemoryCacheProvider`)**: Built-in in-memory key-value cache port, with an external Redis driver (`@vepr/cache-redis`).
 - **Job queue (`IJobQueue`, `MemoryJobQueue`)**: Built-in background job queue port with delayed execution, automatic retries, dead-letter capture, and external SQL database (`@vepr/queue-database`) or Redis (`@vepr/queue-redis`) drivers.
 - **Rate limiting (`IRateLimiter`, `MemoryRateLimiter`, `assertRateLimit`)**: Built-in in-memory fixed-window rate limiter port and guard helper.
@@ -45,6 +45,7 @@ bun add @vepr/core
 | `@vepr/core/validation` | `validateInput`, `formDataToObject`, `ValidationIssue`, `SafeParseSchema`, `StandardSchemaLike`, and `SchemaValidator`. |
 | `@vepr/core/cli` | Node-only `ConsoleApplication`, `runConsole`, `Command`, `CommandInput`, `CommandRegistry`, `BufferedOutput`, `ConsoleOutput`, and built-in commands (`vepr` binary). |
 | `@vepr/core/next` | `NextTransportServiceProvider`, `NextCookieStore`, and `NextRequestContext`. |
+| `@vepr/core/hono` | `HonoTransportServiceProvider`, `HonoCookieStore`, `HonoRequestContext`, `veprHonoMiddleware`, `runWithHonoContext`, `getHonoContext`, and `HonoRedirectError`. |
 | `./package.json` | Package manifest metadata. |
 
 ## Architecture and core concepts
@@ -221,6 +222,23 @@ import { NextTransportServiceProvider } from "@vepr/core/next";
 export const app = Application.configure()
   .use(NextTransportServiceProvider)
   .create();
+```
+
+### Hono (`@vepr/core/hono`)
+
+Register `HonoTransportServiceProvider` to bind `COOKIE_STORE` to `HonoCookieStore` and `REQUEST_CONTEXT` to `HonoRequestContext`, and mount `veprHonoMiddleware({ bootstrap })` in your Hono app so each request runs inside an `AsyncLocalStorage` context:
+
+```ts
+import { Hono } from "hono";
+import { Application } from "@vepr/core";
+import { HonoTransportServiceProvider, veprHonoMiddleware } from "@vepr/core/hono";
+
+export const veprApp = Application.configure()
+  .use(HonoTransportServiceProvider)
+  .create();
+
+const app = new Hono();
+app.use("*", veprHonoMiddleware({ bootstrap: () => veprApp.bootstrap() }));
 ```
 
 ## Usage examples

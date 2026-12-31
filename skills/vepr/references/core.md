@@ -123,10 +123,11 @@ const appUrl = config.get("APP_URL", "http://localhost:3000");
 
 ---
 
-## 6. HTTP Ports & Next.js Transport (`@vepr/core/http`, `@vepr/core/next`)
+## 6. HTTP Ports, Next.js & Hono Transports (`@vepr/core/http`, `@vepr/core/next`, `@vepr/core/hono`)
 
-- Register `NextTransportServiceProvider` from `@vepr/core/next` in web apps so `COOKIE_STORE` and `REQUEST_CONTEXT` integrate with Next.js `cookies()` and `headers()`.
-- In CLI commands and tests, `@vepr/core` automatically falls back to `MemoryCookieStore` and `MemoryRequestContext`.
+- **Next.js:** Register `NextTransportServiceProvider` from `@vepr/core/next` so `COOKIE_STORE` and `REQUEST_CONTEXT` integrate with Next.js `cookies()`, `headers()`, and `redirect()`.
+- **Hono:** Register `HonoTransportServiceProvider` from `@vepr/core/hono` and mount `veprHonoMiddleware({ bootstrap })` on your `Hono` app so `COOKIE_STORE`, `REQUEST_CONTEXT`, and `HonoRedirectError` work per request via `AsyncLocalStorage`.
+- **Fallback:** In CLI commands and tests, `@vepr/core` automatically falls back to `MemoryCookieStore` and `MemoryRequestContext`.
 - Use `verifySameOrigin(request)` from `@vepr/core/http` for CSRF origin checks in custom Route Handlers.
 
 ---

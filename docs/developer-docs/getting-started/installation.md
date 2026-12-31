@@ -15,6 +15,7 @@ Before installing Vepr, verify that your development environment meets the follo
 The fastest way to create a new application is with `create-vepr`. It initializes a ready-to-run workspace from the built-in starter template:
 
 - **`basic-next`**: Next.js 16 App Router starter preconfigured with `@vepr/core`, `@vepr/core/next`, Tailwind CSS v4, TypeScript, `lib/vepr.ts`, and `instrumentation.ts`.
+- **`base-hono`**: Hono API starter preconfigured with `@vepr/core`, `@vepr/core/hono` (`HonoTransportServiceProvider`, `veprHonoMiddleware`), `@vepr/orm`, migrations, and validation.
 
 Run the initializer with your preferred package manager:
 
@@ -38,7 +39,7 @@ Pass command-line flags to `create-vepr` for non-interactive setups or custom te
 | Flag                | Description                                                                               |
 | ------------------- | ----------------------------------------------------------------------------------------- |
 | `--name <name>`     | Specify the project name up front, skipping the interactive name prompt.                  |
-| `--template <name>` | Select a built-in template (`basic-next` for Next.js App Router).                      |
+| `--template <name>` | Select a built-in template (`basic-next` for Next.js App Router, `base-hono` for Hono). |
 | `--example <url>`   | Scaffold from a GitHub repository URL or branch subfolder instead of a built-in template. |
 | `--choose`          | Force interactive template selection even when a default template is available.           |
 | `--skip-install`    | Generate project files without running package installation.                              |

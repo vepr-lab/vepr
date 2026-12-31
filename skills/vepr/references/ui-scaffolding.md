@@ -60,7 +60,7 @@ npx create-vepr my-app --template=basic-next --no-install
 ## 2. Options
 
 - `projectDir` (optional argument) — target directory for the new application (prompts interactively if omitted).
-- `--template=basic-next` — starter template name from `vepr-lab/vepr/templates` (defaults to `basic-next`).
+- `--template=basic-next` — starter template name from `vepr-lab/vepr/templates` (`basic-next` for Next.js, `base-hono` for Hono; defaults to `basic-next`).
 - `--no-install` — skips running the package manager install step.
 
 Before scaffolding, `create-vepr` checks npm for newer CLI versions with an interactive spinner and prompts whether to continue if an update is available.

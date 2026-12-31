@@ -31,6 +31,9 @@ The directory includes the following starter templates:
   React 19, Tailwind CSS, and the Vepr composition root (`lib/vepr.ts`). It
   includes authentication, database migrations, and queue job examples out of
   the box.
+- **`base-hono`:** A lightweight Hono API starter configured with
+  `@vepr/core/hono` (`HonoTransportServiceProvider`, `veprHonoMiddleware`),
+  `@vepr/orm`, migrations, validation, and cache examples.
 
 ## Dependency synchronization
 
@@ -38,8 +41,9 @@ Maintainers must keep `@vepr/*` dependencies in `templates/*/package.json`
 aligned with the published framework versions.
 
 When `@vepr/core`, `@vepr/orm`, or `@vepr/auth` are released, ensure the
-corresponding versions in `templates/basic-next/package.json` match the
-workspace versions so new projects install compatible packages.
+corresponding versions in `templates/basic-next/package.json` and
+`templates/base-hono/package.json` match the workspace versions so new projects
+install compatible packages.
 
 ## Local testing
 

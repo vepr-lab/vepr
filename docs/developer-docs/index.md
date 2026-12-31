@@ -6,7 +6,7 @@ Rather than replacing your HTTP server or UI renderer, Vepr separates your appli
 
 - **Vepr Core (`@vepr/core`)**: Application lifecycle (`Application`, `ServiceProvider`), asynchronous IoC container, configuration, events, and transport-agnostic error handling.
 - **Vepr Modules (`@vepr/*`)**: Reusable capabilities including database ORM (`@vepr/orm`), authentication (`@vepr/auth`), RBAC (`@vepr/rbac`), Redis cache driver (`@vepr/cache-redis`), CLI (`@vepr/core/cli`), queue drivers (`@vepr/queue-database`, `@vepr/queue-redis`), mail (`@vepr/mail`), storage (`@vepr/storage`), settings (`@vepr/settings`), internationalization (`@vepr/intl`), and UI components (`@vepr/ui`).
-- **Vepr Adapters (`@vepr/core/next`)**: Transport provider (`NextTransportServiceProvider`) that binds `COOKIE_STORE` and `REQUEST_CONTEXT`, while defaulting to in-memory adapters (`MemoryCookieStore`, `MemoryRequestContext`) in standalone runtimes and tests.
+- **Vepr Adapters (`@vepr/core/next`, `@vepr/core/hono`)**: Transport providers (`NextTransportServiceProvider` for Next.js and `HonoTransportServiceProvider` + `veprHonoMiddleware` for Hono) that bind `COOKIE_STORE` and `REQUEST_CONTEXT`, while defaulting to in-memory adapters (`MemoryCookieStore`, `MemoryRequestContext`) in standalone runtimes and tests.
 - **Vepr Applications**: Your application composition root and domain services built on top of Vepr Core, modules, and adapters.
 
 ## How Vepr works
