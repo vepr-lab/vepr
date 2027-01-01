@@ -10,7 +10,7 @@ import { Article } from "@/lib/models/Article";
 const DEMO_AUTHOR = {
   username: "admin",
   email: "admin@vepr.eu",
-  password: "password",
+  password: "Password123!",
 };
 
 const SEED_ARTICLES = [
