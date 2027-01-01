@@ -12,6 +12,7 @@ export interface MfaFactorAttributes {
   counter?: number | null;
   transports?: string[] | null;
   aaguid?: string | null;
+  lastUsedCounter?: number | null;
   createdAt?: Date;
   updatedAt?: Date | null;
 }

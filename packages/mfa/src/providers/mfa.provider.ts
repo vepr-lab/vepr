@@ -53,6 +53,28 @@ export class MfaServiceProvider extends ServiceProvider {
     const service = await this.container.resolve<MfaService>(MFA_SERVICE);
     service.config = cfg;
 
+    // Wire optional secret cipher from @vepr/auth (or ENCRYPTION_KEY) for TOTP secrets.
+    try {
+      const auth = await import("@vepr/auth");
+      let cipher: any = null;
+      try {
+        cipher = await this.container.resolve(auth.SECRET_CIPHER);
+      } catch {
+        cipher = null;
+      }
+      if (!cipher && process.env.ENCRYPTION_KEY) {
+        try {
+          const { AesSecretCipher } = auth;
+          cipher = new AesSecretCipher();
+        } catch {
+          cipher = null;
+        }
+      }
+      if (cipher) service.secretCipher = cipher;
+    } catch {
+      // @vepr/auth not available; fall back to base64 encoding
+    }
+
     // register drivers based on config
     const driversCfg = cfg.drivers ?? {};
     if (driversCfg.totp?.enabled !== false) {

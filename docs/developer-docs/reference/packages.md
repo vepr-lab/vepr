@@ -14,6 +14,7 @@ Vepr is organized as a monorepo of focused packages. Each package has its own RE
 
 - [@vepr/auth](https://github.com/vepr-lab/vepr/tree/main/packages/auth) — Authentication and sessions.
 - [@vepr/rbac](https://github.com/vepr-lab/vepr/tree/main/packages/rbac) — Role-based access control.
+- [@vepr/mfa](https://github.com/vepr-lab/vepr/tree/main/packages/mfa) — Multi-factor authentication, step-up, policies.
 
 ## Services
 

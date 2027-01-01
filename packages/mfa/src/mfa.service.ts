@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { eventBus } from "@vepr/core";
 import { ChallengeManager } from "./challenges/challenge-manager.js";
 import { generateRecoveryCodes, hashCode } from "./crypto/recovery.js";
 import { generateSecret, provisioningUri } from "./crypto/totp.js";
@@ -29,9 +30,34 @@ export class MfaService {
   public policyEngine: MfaPolicyEngine;
   public challenges = new ChallengeManager();
   public verifications = new VerificationManager();
+  public secretCipher: any = null;
 
   constructor(public config: MfaConfig = {}) {
     this.policyEngine = new MfaPolicyEngine(this.policyRegistry.list());
+  }
+
+  private encryptSecret(secret: string): string {
+    if (this.secretCipher) {
+      try {
+        const bytes = this.secretCipher.encrypt(secret);
+        return Buffer.from(bytes).toString("base64");
+      } catch {
+        // fall through to plain encoding
+      }
+    }
+    return Buffer.from(secret).toString("base64");
+  }
+
+  private decryptSecret(stored: string): string {
+    if (this.secretCipher) {
+      try {
+        const bytes = Buffer.from(stored, "base64");
+        return this.secretCipher.decryptToString(new Uint8Array(bytes));
+      } catch {
+        // fall through to plain decoding
+      }
+    }
+    return Buffer.from(stored, "base64").toString();
   }
 
   async listFactors(userId: string): Promise<MfaFactorRecord[]> {
@@ -47,8 +73,7 @@ export class MfaService {
     const secret = generateSecret();
     const uri = provisioningUri(secret, account, issuer);
     const id = randomBytes(16).toString("hex");
-    // encrypt secret via simple base64 (placeholder; real impl uses SECRET_CIPHER)
-    const encrypted = Buffer.from(secret).toString("base64");
+    const encrypted = this.encryptSecret(secret);
     await MfaFactor.create({
       id,
       userId,
@@ -59,6 +84,15 @@ export class MfaService {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    try {
+      eventBus.publish("system:mfa:factor-enrolled", {
+        userId,
+        factorId: id,
+        driverId: "totp",
+      });
+    } catch {
+      // ignore event errors
+    }
     return { factorId: id, secret, uri };
   }
 
@@ -66,14 +100,21 @@ export class MfaService {
     const rec = await MfaFactor.find(factorId);
     if (!rec) return false;
     const j = rec.toJSON() as any;
-    const secret = Buffer.from(
-      j.secretEncrypted ?? j.secret_encrypted,
-      "base64",
-    ).toString();
-    // lastCounter not tracked yet; simple verify
+    const secret = this.decryptSecret(j.secretEncrypted ?? j.secret_encrypted);
+    const lastCounter = j.lastUsedCounter ?? j.last_used_counter ?? undefined;
     const { verifyTotp } = await import("./crypto/totp.js");
-    const res = verifyTotp(secret, code, { window: 1 });
-    return res.valid;
+    const res = verifyTotp(secret, code, { window: 1, lastCounter });
+    if (!res.valid) return false;
+    if (res.counter !== undefined) {
+      try {
+        await MfaFactor.where("id", factorId).update({
+          lastUsedCounter: res.counter,
+        });
+      } catch {
+        // ignore
+      }
+    }
+    return true;
   }
 
   async generateRecoveryCodes(userId: string, count = 10): Promise<string[]> {
@@ -89,6 +130,11 @@ export class MfaService {
         createdAt: new Date(),
       });
     }
+    try {
+      eventBus.publish("system:mfa:recovery-codes-regenerated", { userId });
+    } catch {
+      // ignore
+    }
     return codes;
   }
 
@@ -98,8 +144,18 @@ export class MfaService {
       const j = r.toJSON() as any;
       if (j.usedAt || j.used_at) continue;
       if (hashCode(code) === (j.codeHash ?? j.code_hash)) {
-        await MfaRecoveryCode.where("id", j.id).update({ usedAt: new Date() });
-        return true;
+        const affected = await MfaRecoveryCode.where("id", j.id)
+          .where("used_at", null)
+          .update({ usedAt: new Date() });
+        if (affected > 0) {
+          try {
+            eventBus.publish("system:mfa:recovery-code-used", { userId });
+          } catch {
+            // ignore
+          }
+          return true;
+        }
+        return false;
       }
     }
     return false;
@@ -107,6 +163,207 @@ export class MfaService {
 
   async removeFactor(factorId: string): Promise<void> {
     await MfaFactor.destroy(factorId);
+    try {
+      eventBus.publish("system:mfa:factor-removed", { factorId });
+    } catch {
+      // ignore
+    }
+  }
+
+  async renameFactor(factorId: string, name: string): Promise<void> {
+    await MfaFactor.where("id", factorId).update({ name });
+  }
+
+  async beginPasskeyRegistration(
+    userId: string,
+    userName: string,
+    excludeCredentialIDs: string[] = [],
+  ): Promise<{ challengeId: string; options: any }> {
+    const driver: any = this.driverRegistry.get("passkey");
+    if (!driver) throw new Error("passkey driver not registered");
+    const options = await driver.beginRegistration(
+      userId,
+      userName,
+      excludeCredentialIDs,
+    );
+    const challenge = options?.challenge;
+    const ch = await this.challenges.create({
+      userId,
+      sessionId: "registration",
+      operation: "passkey:register",
+      driverId: "passkey",
+      factorId: null,
+      ttlSeconds: 300,
+      challenge,
+    });
+    return { challengeId: ch.id, options };
+  }
+
+  async finishPasskeyRegistration(
+    challengeId: string,
+    response: any,
+    name?: string | null,
+  ): Promise<string | null> {
+    const ch = await this.challenges.get(challengeId);
+    if (!ch) return null;
+    const userId = ch.userId ?? ch.user_id;
+    const sessionId = ch.sessionId ?? ch.session_id;
+    const operation = ch.operation;
+    const consumed = await this.challenges.consume(
+      challengeId,
+      userId,
+      sessionId,
+      operation,
+    );
+    if (!consumed) return null;
+    const driver: any = this.driverRegistry.get("passkey");
+    if (!driver) return null;
+    let result: any;
+    try {
+      result = await driver.finishRegistration(response, consumed.challenge);
+    } catch {
+      return null;
+    }
+    if (!result?.verified) return null;
+    const info = result.registrationInfo;
+    const id = randomBytes(16).toString("hex");
+    await MfaFactor.create({
+      id,
+      userId,
+      driverId: "passkey",
+      type: "passkey",
+      name: name ?? "Passkey",
+      secretEncrypted: null,
+      credentialId: info?.credentialID ?? null,
+      publicKey: info?.credentialPublicKey
+        ? Buffer.from(info.credentialPublicKey).toString("base64")
+        : null,
+      counter: info?.counter ?? 0,
+      transports: response?.response?.transports ?? null,
+      aaguid: info?.aaguid ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    try {
+      eventBus.publish("system:mfa:factor-enrolled", {
+        userId,
+        factorId: id,
+        driverId: "passkey",
+      });
+    } catch {
+      // ignore
+    }
+    return id;
+  }
+
+  async beginPasskeyAuthentication(
+    userId: string,
+    sessionId: string,
+  ): Promise<{ challengeId: string; options: any } | null> {
+    const factors = await this.listFactors(userId);
+    const passkeys = factors.filter((f) => f.driverId === "passkey");
+    if (passkeys.length === 0) return null;
+    const driver: any = this.driverRegistry.get("passkey");
+    if (!driver) return null;
+    const allowCredentials = passkeys.map((f) => ({
+      id: f.credentialId,
+      type: "public-key",
+    }));
+    const options = await driver.beginAuthentication(allowCredentials);
+    const challenge = options?.challenge;
+    const ch = await this.challenges.create({
+      userId,
+      sessionId,
+      operation: "passkey:authenticate",
+      driverId: "passkey",
+      factorId: null,
+      ttlSeconds: 300,
+      challenge,
+    });
+    return { challengeId: ch.id, options };
+  }
+
+  async finishPasskeyAuthentication(
+    challengeId: string,
+    response: any,
+  ): Promise<boolean> {
+    const ch = await this.challenges.get(challengeId);
+    if (!ch) return false;
+    const userId = ch.userId ?? ch.user_id;
+    const sessionId = ch.sessionId ?? ch.session_id;
+    const operation = ch.operation;
+    const consumed = await this.challenges.consume(
+      challengeId,
+      userId,
+      sessionId,
+      operation,
+    );
+    if (!consumed) return false;
+    const credentialId = response?.id;
+    const factors = await this.listFactors(userId);
+    const factor = factors.find(
+      (f) => f.driverId === "passkey" && f.credentialId === credentialId,
+    );
+    if (!factor) return false;
+    const factorRec = await MfaFactor.find(factor.id);
+    if (!factorRec) return false;
+    const fj = factorRec.toJSON() as any;
+    const driver: any = this.driverRegistry.get("passkey");
+    if (!driver) return false;
+    const publicKey = fj.publicKey ?? fj.public_key;
+    const counter = fj.counter ?? 0;
+    let credential: any;
+    try {
+      credential = {
+        id: fj.credentialId ?? fj.credential_id,
+        publicKey: Buffer.from(publicKey, "base64"),
+        counter,
+      };
+    } catch {
+      return false;
+    }
+    let result: any;
+    try {
+      result = await driver.finishAuthentication(
+        response,
+        consumed.challenge,
+        credential,
+      );
+    } catch {
+      return false;
+    }
+    if (!result?.verified) return false;
+    // update counter
+    try {
+      const newCounter = result.authenticationInfo?.newCounter ?? counter;
+      await MfaFactor.where("id", factor.id).update({
+        counter: newCounter,
+      });
+    } catch {
+      // ignore
+    }
+    // create verification if operation is a real operation (not authenticate)
+    if (operation && operation !== "passkey:authenticate") {
+      await this.verifications.create({
+        userId,
+        sessionId,
+        operation,
+        method: "passkey",
+        driverId: "passkey",
+        factorId: factor.id,
+        ttlSeconds: 300,
+      });
+    }
+    try {
+      eventBus.publish("system:mfa:verification-succeeded", {
+        userId,
+        method: "passkey",
+        operation,
+      });
+    } catch {
+      // ignore
+    }
+    return true;
   }
 
   async require(params: {
@@ -217,13 +474,33 @@ export class MfaService {
     const fj = factorRec.toJSON() as any;
     const driverId = fj.driverId ?? fj.driver_id;
     if (driverId === "totp") {
-      const secret = Buffer.from(
+      const secret = this.decryptSecret(
         fj.secretEncrypted ?? fj.secret_encrypted,
-        "base64",
-      ).toString();
+      );
+      const lastCounter =
+        fj.lastUsedCounter ?? fj.last_used_counter ?? undefined;
       const { verifyTotp } = await import("./crypto/totp.js");
-      const res = verifyTotp(secret, response, { window: 1 });
-      if (!res.valid) return false;
+      const res = verifyTotp(secret, response, { window: 1, lastCounter });
+      if (!res.valid) {
+        try {
+          eventBus.publish("system:mfa:verification-failed", {
+            userId,
+            method: driverId,
+          });
+        } catch {
+          // ignore
+        }
+        return false;
+      }
+      if (res.counter !== undefined) {
+        try {
+          await MfaFactor.where("id", factorId).update({
+            lastUsedCounter: res.counter,
+          });
+        } catch {
+          // ignore
+        }
+      }
     } else {
       // passkey/recovery handled separately; for now accept response truthy? require explicit
       return false;
@@ -237,6 +514,15 @@ export class MfaService {
       factorId,
       ttlSeconds: 300,
     });
+    try {
+      eventBus.publish("system:mfa:verification-succeeded", {
+        userId,
+        method: driverId,
+        operation,
+      });
+    } catch {
+      // ignore
+    }
     return true;
   }
 }

@@ -15,6 +15,7 @@ export async function up(_db: any, schema: Schema) {
     table.integer("counter");
     table.json("transports");
     table.text("aaguid");
+    table.integer("last_used_counter");
     table.timestamp("created_at").notNull().defaultNow();
     table.timestamp("updated_at");
   });
