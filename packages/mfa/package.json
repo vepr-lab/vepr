@@ -1,0 +1,65 @@
+{
+  "name": "@vepr/mfa",
+  "version": "0.1.0-alpha.0",
+  "description": "Multi-Factor Authentication for Vepr",
+  "author": "Damian Miller",
+  "bugs": "https://github.com/vepr-lab/vepr/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vepr-lab/vepr.git",
+    "directory": "packages/mfa"
+  },
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": [
+    "./dist/composition.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./models": {
+      "types": "./dist/models/index.d.ts",
+      "default": "./dist/models/index.js"
+    },
+    "./migrations": {
+      "types": "./dist/migrations/index.d.ts",
+      "default": "./dist/migrations/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "rimraf dist",
+    "build": "rimraf dist && tsc",
+    "dev": "tsc --watch",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vepr/orm": "0.1.0-alpha.0",
+    "@vepr/core": "0.1.0-alpha.0",
+    "@simplewebauthn/server": "^10.0.0"
+  },
+  "peerDependencies": {
+    "@vepr/auth": "0.1.0-alpha.0"
+  },
+  "peerDependenciesMeta": {
+    "@vepr/auth": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@vepr/auth": "0.1.0-alpha.0",
+    "better-sqlite3": "^13.0.3",
+    "knex": "^3.1.0",
+    "rimraf": "^6.1.3",
+    "typescript": "6.0.3",
+    "vitest": "^5.0.0"
+  }
+}
