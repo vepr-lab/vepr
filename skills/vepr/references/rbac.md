@@ -1,6 +1,6 @@
 # Vepr RBAC Guide (`@vepr/rbac`)
 
-`@vepr/rbac` provides role-based access control (roles, permissions, user-to-role and user-to-permission assignments, and policy evaluation). It works standalone with `@vepr/orm` and automatically integrates with `@vepr/auth` identity augmentation when `@vepr/auth` is installed.
+`@vepr/rbac` provides subject-based authorization: roles, permissions, assignments (direct allow/deny grants), role hierarchy, subject inheritance, multi-tenancy/scope, and an extensible policy engine. It works standalone with `@vepr/orm` and integrates with `@vepr/auth` for identity augmentation and default role assignment.
 
 ---
 
@@ -19,7 +19,7 @@ export const app = Application.configure()
   .use(NextTransportServiceProvider)
   .use(DatabaseServiceProvider)
   .withAuth()
-  .withRbac()
+  .withRbac({ defaultRole: "user" })
   .create();
 ```
 
@@ -27,70 +27,71 @@ Subpaths: `@vepr/rbac/models`, `@vepr/rbac/migrations`.
 
 ---
 
-## 2. Managing Roles & Permissions
+## 2. Subjects and authorization checks
 
 ```ts
-import {
-  assignDefaultRole,
-  assignPermissionToRole,
-  assignPermissionToUser,
-  assignRoleToUser,
-  createPermission,
-  createRole,
-  deletePermission,
-  deleteRole,
-  getPermissions,
-  getRolePermissions,
-  getRoles,
-  revokePermissionFromRole,
-  revokePermissionFromUser,
-  revokeRoleFromUser,
-} from "@vepr/rbac";
+import { subject } from "@vepr/rbac";
+
+const u = subject("user-1", "user");
+
+const allowed = await rbac.can(u, "posts:read", { tenantId: "t1" });
+const decision = await rbac.explain(u, "posts:read", { tenantId: "t1" });
+await rbac.authorize(u, "posts:read", { tenantId: "t1" }); // throws if denied
+```
+
+`decision` includes `allowed`, `reasonCode`, `matchedRule`, `evaluatedPolicies`.
+
+---
+
+## 3. Managing roles & permissions
+
+```ts
+import { createRole, createPermission, assignPermissionToRole, assignRoleToUser } from "@vepr/rbac";
 
 const role = await createRole("editor", "Can publish articles");
 const perm = await createPermission("articles:publish", "Publish articles");
-
 await assignPermissionToRole(role.id, perm.id);
-await assignRoleToUser(userId, role.id);
+await assignRoleToUser("user-1", role.id);
 ```
 
 ---
 
-## 3. Evaluating Access in Server Actions & Pages
+## 4. Role hierarchy and subject inheritance
 
 ```ts
-import { getCurrentSession } from "@vepr/auth";
-import { evaluateRolesAndPermissions, getUserRbacData } from "@vepr/rbac";
-import { bootstrap } from "@/lib/vepr";
-
-export async function publishArticleAction() {
-  await bootstrap();
-  const { session, user } = await getCurrentSession();
-  if (!session || !user) {
-    return { error: "Unauthorized" };
-  }
-
-  const rbac = await getUserRbacData(user.id);
-  const allowed = evaluateRolesAndPermissions(rbac, {
-    roles: ["admin", "editor"],
-    permissions: ["articles:publish"],
-    mode: "any",
-  });
-
-  if (!allowed) {
-    return { error: "Forbidden" };
-  }
-
-  return { ok: true };
-}
+await rbac.hierarchy.addEdge(parentRoleId, childRoleId); // child inherits parent permissions
 ```
 
-When `@vepr/auth` is active, `RbacServiceProvider` registers an identity augmenter via `registerIdentityAugmenter` so `user` returned by `getCurrentSession()` is enriched with RBAC roles and permissions.
+Register a subject relation provider to resolve parent subjects (e.g. user -> team):
+
+```ts
+import { registerSubjectRelationProvider, subject } from "@vepr/rbac";
+registerSubjectRelationProvider({
+  id: "team-to-user",
+  getParents: async (s) => (s.type === "user" ? [subject("team1", "team")] : []),
+});
+```
 
 ---
 
-## 4. Rules for Agents
+## 5. Policies
+
+```ts
+import { registerPolicy } from "@vepr/rbac";
+registerPolicy({
+  id: "deny-writes",
+  priority: 10,
+  evaluate: async (ctx) => ({ effect: "deny", reason: "blocked" }),
+});
+```
+
+Policies are evaluated by priority; a deny short-circuits.
+
+---
+
+## 6. Rules for agents
 
 - Always call `await bootstrap()` before using `@vepr/rbac` facades.
 - Never import `@vepr/rbac` inside `"use client"` components.
-- Always enforce RBAC checks on the server (Server Actions, Route Handlers, Server Components), never solely in client UI.
+- Always enforce RBAC checks on the server (Server Actions, Route Handlers, Server Components).
+- Use `subject(id, type)` for all authorization calls.

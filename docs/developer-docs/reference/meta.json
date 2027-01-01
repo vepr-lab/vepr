@@ -1,4 +1,4 @@
 {
   "title": "API reference",
-  "pages": ["environment-variables"]
+  "pages": ["environment-variables", "packages"]
 }

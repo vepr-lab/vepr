@@ -6,7 +6,14 @@ import { AuthCallbackRegistry } from "./registry.js";
 /**
  * Registry for login validators (e.g. 2FA module)
  */
-export type AuthValidator = (userId: string) => Promise<AuthResponse | null>;
+export interface AuthValidatorContext {
+  strategyId: string;
+}
+
+export type AuthValidator = (
+  userId: string,
+  context?: AuthValidatorContext,
+) => Promise<AuthResponse | null>;
 
 /**
  * Registry for Security Requirements (e.g. checking if 2FA is needed for a session)

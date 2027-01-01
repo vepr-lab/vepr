@@ -1,5 +1,12 @@
 import type { IEventBus } from "@vepr/core";
 import type { IAuthNotificationService } from "./contracts.js";
+import {
+  type AuthNotificationEnqueueOptions,
+  type AuthNotificationKind,
+  type DefaultAuthNotificationServiceOptions,
+  type QueuedAuthNotification,
+  renderAuthNotificationTemplate,
+} from "./types.js";
 
 export interface IMailerLike {
   sendMail(message: {
@@ -22,9 +29,12 @@ export type EventBusResolver = () =>
 /**
  * Default implementation of the authentication notification port.
  *
- * If a mailer adapter is registered, it constructs and sends localized or
- * templated emails. If an EventBus is available, it emits system auth events.
- * In development or testing without a mailer, it logs codes safely.
+ * Without queue options it delivers directly through the resolved mailer and
+ * publishes the legacy auth events. When a queue port is provided (the
+ * standard provider wiring), the legacy send methods enqueue a notification
+ * row and return without waiting for transport delivery. Actual delivery runs
+ * in the `auth.notification.send` JobQueue handler through
+ * `deliverNotification`.
  */
 export class DefaultAuthNotificationService
   implements IAuthNotificationService
@@ -32,6 +42,7 @@ export class DefaultAuthNotificationService
   constructor(
     private readonly mailerResolver?: MailerResolver,
     private readonly eventBusResolver?: EventBusResolver,
+    private readonly options: DefaultAuthNotificationServiceOptions = {},
   ) {}
 
   private async getMailer(): Promise<IMailerLike | undefined> {
@@ -44,87 +55,120 @@ export class DefaultAuthNotificationService
     return await this.eventBusResolver();
   }
 
-  async sendVerificationEmail(email: string, code: string): Promise<void> {
+  public async enqueueNotification(
+    kind: AuthNotificationKind,
+    options: AuthNotificationEnqueueOptions,
+  ): Promise<string | null> {
+    if (!this.options.queue) {
+      await this.deliverNotification({
+        id: `direct:${kind}`,
+        kind,
+        recipient: options.recipient,
+        data: options.data,
+        locale: options.locale ?? this.options.locale ?? "en",
+        createdAt: new Date(),
+      });
+      return null;
+    }
+    return await this.options.queue.enqueue(kind, {
+      recipient: options.recipient,
+      data: options.data,
+      dedupeKey: options.dedupeKey,
+      locale: options.locale ?? this.options.locale ?? "en",
+    });
+  }
+
+  private async queueOrDeliver(
+    kind: AuthNotificationKind,
+    recipient: string,
+    data: Record<string, any>,
+  ): Promise<void> {
+    if (this.options.queue) {
+      await this.options.queue.enqueue(kind, { recipient, data });
+      return;
+    }
+    await this.deliverNotification({
+      id: `direct:${kind}`,
+      kind,
+      recipient,
+      data,
+      locale: this.options.locale ?? "en",
+      createdAt: new Date(),
+    });
+  }
+
+  /**
+   * Delivers one notification through the mailer, or logs only safe metadata
+   * when no mailer is configured. Secrets are never written to logs.
+   */
+  public async deliverNotification(
+    notification: QueuedAuthNotification,
+  ): Promise<void> {
+    const template = renderAuthNotificationTemplate(
+      notification.kind,
+      notification.data,
+      this.options.templates,
+    );
+
     const mailer = await this.getMailer();
     if (mailer) {
       await mailer.sendMail({
-        to: email,
-        subject: "Verify Email",
-        text: `Verify your email address with your code: ${code}`,
+        to: notification.recipient,
+        subject: template.subject,
+        text: template.text,
+        html: template.html,
       });
     } else {
-      console.info(`[vepr:auth] Verification email code for ${email}: ${code}`);
+      console.info(
+        `[vepr:auth] Notification "${notification.kind}" for ${notification.recipient} was not sent (no mailer configured).`,
+      );
     }
 
     const eventBus = await this.getEventBus();
-    if (eventBus) {
+    if (!eventBus) return;
+
+    const data = notification.data;
+    if (notification.kind === "verification_email") {
       await eventBus.publish("system:auth:verification-requested", {
-        email,
-        code,
+        email: notification.recipient,
+        code: data.code,
+      });
+    } else if (notification.kind === "password_reset") {
+      await eventBus.publish("system:auth:password-reset:requested", {
+        email: notification.recipient,
+        code: data.code,
+      });
+    } else if (notification.kind === "recovery_code") {
+      await eventBus.publish("system:auth:recovery-code:generated", {
+        email: notification.recipient,
+        recoveryCode: data.code,
+      });
+    } else if (notification.kind === "two_factor_code") {
+      await eventBus.publish("system:auth:2fa-code:requested", {
+        email: notification.recipient,
+        code: data.code,
+      });
+    } else {
+      await eventBus.publish("system:auth:notification-delivered", {
+        kind: notification.kind,
+        recipient: notification.recipient,
       });
     }
+  }
+
+  async sendVerificationEmail(email: string, code: string): Promise<void> {
+    await this.queueOrDeliver("verification_email", email, { code });
   }
 
   async sendPasswordReset(email: string, code: string): Promise<void> {
-    const mailer = await this.getMailer();
-    if (mailer) {
-      await mailer.sendMail({
-        to: email,
-        subject: "Password Reset",
-        text: `Verify password reset with code: ${code}`,
-      });
-    } else {
-      console.info(`[vepr:auth] Password reset code for ${email}: ${code}`);
-    }
-
-    const eventBus = await this.getEventBus();
-    if (eventBus) {
-      await eventBus.publish("system:auth:password-reset:requested", {
-        email,
-        code,
-      });
-    }
+    await this.queueOrDeliver("password_reset", email, { code });
   }
 
   async sendRecoveryCode(email: string, code: string): Promise<void> {
-    const mailer = await this.getMailer();
-    if (mailer) {
-      await mailer.sendMail({
-        to: email,
-        subject: "Recovery Code",
-        text: `Your recovery code is: ${code}`,
-      });
-    } else {
-      console.info(`[vepr:auth] Recovery code for ${email}: ${code}`);
-    }
-
-    const eventBus = await this.getEventBus();
-    if (eventBus) {
-      await eventBus.publish("system:auth:recovery-code:generated", {
-        email,
-        recoveryCode: code,
-      });
-    }
+    await this.queueOrDeliver("recovery_code", email, { code });
   }
 
   async send2FACode(email: string, code: string): Promise<void> {
-    const mailer = await this.getMailer();
-    if (mailer) {
-      await mailer.sendMail({
-        to: email,
-        subject: "Your 2FA Code",
-        text: `Your verification code is: ${code}. It will expire in 10 minutes.`,
-      });
-    } else {
-      console.info(`[vepr:auth] 2FA verification code for ${email}: ${code}`);
-    }
-
-    const eventBus = await this.getEventBus();
-    if (eventBus) {
-      await eventBus.publish("system:auth:2fa-code:requested", {
-        email,
-        code,
-      });
-    }
+    await this.queueOrDeliver("two_factor_code", email, { code });
   }
 }

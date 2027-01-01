@@ -28,3 +28,18 @@ When `autoCreateTables` is `false`, run the bundled migration (`0001_create_queu
 ```ts
 import { runQueueMigrations } from "@vepr/queue-database/migrations";
 ```
+
+## Configuration
+
+`DatabaseQueueServiceOptions`:
+
+- `autoCreateTables`: whether to create queue tables on boot (default true).
+
+## API
+
+- `DatabaseJobQueue` implements `IJobQueue`.
+- `withDatabaseQueue(options)` registers `DatabaseQueueServiceProvider`.
+
+## Limitations
+
+- Requires `@vepr/orm` with an initialized database.

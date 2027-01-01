@@ -1,4 +1,9 @@
 import type { Token } from "@vepr/core";
+import type {
+  AuthNotificationEnqueueOptions,
+  AuthNotificationKind,
+  QueuedAuthNotification,
+} from "./types.js";
 
 /**
  * Port contract for authentication notifications (emails, SMS, security alerts).
@@ -26,6 +31,21 @@ export interface IAuthNotificationService {
    * Optional two-factor authentication challenge delivery.
    */
   send2FACode?(email: string, code: string): Promise<void>;
+
+  /**
+   * Queues a notification for background delivery. Implementations that do
+   * not support queueing can omit it; the default service implements it.
+   */
+  enqueueNotification?(
+    kind: AuthNotificationKind,
+    options: AuthNotificationEnqueueOptions,
+  ): Promise<string | null>;
+
+  /**
+   * Delivers a previously queued notification. Called by the auth notification
+   * job handler in a worker process.
+   */
+  deliverNotification?(notification: QueuedAuthNotification): Promise<void>;
 }
 
 /**

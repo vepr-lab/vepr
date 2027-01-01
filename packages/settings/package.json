@@ -1,6 +1,6 @@
 {
   "name": "@vepr/settings",
-  "version": "0.0.2-alpha.0",
+  "version": "0.1.0-alpha.0",
   "description": "Application settings management, caching, and persistence for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -11,6 +11,9 @@
   },
   "type": "module",
   "license": "MIT",
+  "sideEffects": [
+    "./dist/composition.js"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -38,7 +41,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/orm": "0.0.2-alpha.0",
+    "@vepr/orm": "0.1.0-alpha.0",
     "@vepr/core": "0.1.0-alpha.0"
   },
   "devDependencies": {

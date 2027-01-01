@@ -146,7 +146,15 @@ export class SessionService {
    * Invalidates a single session.
    */
   public async invalidateSession(sessionId: string): Promise<void> {
+    const existing = await this.sessions.findById(sessionId).catch(() => null);
     await this.sessions.remove(sessionId);
+    const userId = existing?.userId ?? (existing as any)?.user_id;
+    if (userId) {
+      await eventBus.publish("system:auth:session-revoked", {
+        userId,
+        scope: "single",
+      });
+    }
   }
 
   /**
@@ -154,6 +162,10 @@ export class SessionService {
    */
   public async invalidateUserSessions(userId: string): Promise<void> {
     await this.sessions.removeByUserId(userId);
+    await eventBus.publish("system:auth:session-revoked", {
+      userId,
+      scope: "all",
+    });
   }
 
   /**
@@ -283,5 +295,17 @@ export class SessionService {
     currentSessionId: string,
   ): Promise<void> {
     await this.sessions.removeOtherUserSessions(userId, currentSessionId);
+    await eventBus.publish("system:auth:session-revoked", {
+      userId,
+      scope: "others",
+    });
   }
 }
+
+/**
+ * Shared session manager name used by all authentication strategies.
+ * It is the same class and token as `SessionService` for backward
+ * compatibility.
+ */
+export const SessionManager = SessionService;
+export type SessionManager = SessionService;

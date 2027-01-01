@@ -4,6 +4,7 @@ import {
   ServiceProvider,
 } from "@vepr/core";
 import { APP_MIGRATIONS } from "./connection/tokens.js";
+import type { Migration } from "./migrations/runner.js";
 import {
   type DatabaseProviderConfig,
   DatabaseServiceProvider,
@@ -25,9 +26,9 @@ declare module "@vepr/core" {
 }
 
 class MigrationsConfigProvider extends ServiceProvider {
-  private migrations: any[];
+  private migrations: Migration[];
 
-  constructor(container: any, migrations: any[] = []) {
+  constructor(container: any, migrations: Migration[] = []) {
     super(container);
     this.migrations = migrations;
   }
@@ -54,7 +55,9 @@ if (!(ApplicationBuilder.prototype as any).withDatabase) {
 }
 
 if (!(ApplicationBuilder.prototype as any).withMigrations) {
-  ApplicationBuilder.prototype.withMigrations = function (migrations: any[]) {
+  ApplicationBuilder.prototype.withMigrations = function (
+    migrations: Migration[],
+  ) {
     return this.use((c) => new MigrationsConfigProvider(c, migrations)).use(
       MigrationServiceProvider,
     );

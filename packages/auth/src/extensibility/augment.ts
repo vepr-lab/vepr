@@ -1,9 +1,4 @@
-import type {
-  FullUser,
-  PasswordResetSession,
-  Session,
-  User,
-} from "../entities.js";
+import type { FullUser, Session, User } from "../entities.js";
 import { AuthCallbackRegistry } from "./registry.js";
 
 /**
@@ -12,9 +7,6 @@ import { AuthCallbackRegistry } from "./registry.js";
 
 export type IdentityAugmenter = (user: User) => Promise<Partial<FullUser>>;
 export type SessionAugmenter = (session: Session) => Promise<Partial<Session>>;
-export type PasswordResetSessionAugmenter = (
-  session: PasswordResetSession,
-) => Promise<Partial<PasswordResetSession>>;
 
 const globalForAugment = globalThis as unknown as {
   __VEPR_IDENTITY_AUGMENTERS__:
@@ -22,9 +14,6 @@ const globalForAugment = globalThis as unknown as {
     | undefined;
   __VEPR_SESSION_AUGMENTERS__:
     | AuthCallbackRegistry<SessionAugmenter>
-    | undefined;
-  __VEPR_PASSWORD_RESET_SESSION_AUGMENTERS__:
-    | AuthCallbackRegistry<PasswordResetSessionAugmenter>
     | undefined;
 };
 
@@ -34,14 +23,9 @@ export const identityAugmenters =
 export const sessionAugmenters =
   globalForAugment.__VEPR_SESSION_AUGMENTERS__ ??
   new AuthCallbackRegistry<SessionAugmenter>();
-export const passwordResetSessionAugmenters =
-  globalForAugment.__VEPR_PASSWORD_RESET_SESSION_AUGMENTERS__ ??
-  new AuthCallbackRegistry<PasswordResetSessionAugmenter>();
 
 globalForAugment.__VEPR_IDENTITY_AUGMENTERS__ = identityAugmenters;
 globalForAugment.__VEPR_SESSION_AUGMENTERS__ = sessionAugmenters;
-globalForAugment.__VEPR_PASSWORD_RESET_SESSION_AUGMENTERS__ =
-  passwordResetSessionAugmenters;
 
 export function registerIdentityAugmenter(augmenter: IdentityAugmenter): void;
 export function registerIdentityAugmenter(
@@ -79,26 +63,6 @@ export function unregisterSessionAugmenter(
   return sessionAugmenters.unregister(idOrAugmenter);
 }
 
-export function registerPasswordResetSessionAugmenter(
-  augmenter: PasswordResetSessionAugmenter,
-): void;
-export function registerPasswordResetSessionAugmenter(
-  id: string,
-  augmenter: PasswordResetSessionAugmenter,
-): void;
-export function registerPasswordResetSessionAugmenter(
-  idOrAugmenter: string | PasswordResetSessionAugmenter,
-  augmenter?: PasswordResetSessionAugmenter,
-): void {
-  passwordResetSessionAugmenters.register(idOrAugmenter, augmenter);
-}
-
-export function unregisterPasswordResetSessionAugmenter(
-  idOrAugmenter: string | PasswordResetSessionAugmenter,
-): boolean {
-  return passwordResetSessionAugmenters.unregister(idOrAugmenter);
-}
-
 /**
  * EXECUTION FUNCTIONS
  */
@@ -127,15 +91,4 @@ export async function augmentSession(session: Session): Promise<Session> {
     };
   }
   return currentSession as Session;
-}
-
-export async function augmentPasswordResetSession(
-  session: PasswordResetSession,
-): Promise<PasswordResetSession> {
-  let currentSession = { ...session };
-  for (const augmenter of passwordResetSessionAugmenters) {
-    const data = await augmenter(currentSession);
-    currentSession = { ...currentSession, ...data };
-  }
-  return currentSession as PasswordResetSession;
 }

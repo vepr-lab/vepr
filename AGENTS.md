@@ -5,7 +5,7 @@ This file is a guide for coding agents (and human contributors) working across t
 ## Repo layout
 
 - `apps/` - Deployable applications and web portals.
-- `packages/` - Shared framework packages: `core` (IoC, events, errors, config, http, cache, queue, rate-limit, validation, CLI, Next.js adapter), `orm`, `auth`, `rbac`, `cache-redis`, `queue-database`, `queue-redis`, `intl`, `mail`, `settings`, `storage`, `ui`, `create-vepr`, and ORM traits (`vepr-categorizable`, `vepr-commentable`, `vepr-taggable`, `vepr-translatable`).
+- `packages/` - Shared framework packages: `core` (IoC, events, errors, config, http, cache, queue, rate-limit, validation, CLI, Next.js adapter), `orm`, `auth` (users, sessions, strategies, flows, notifications), `rbac` (subject-based authorization, roles, permissions, hierarchy, tenants, policies), `cache-redis`, `queue-database`, `queue-redis`, `intl`, `mail`, `settings`, `storage`, `ui`, `create-vepr`, and ORM traits (`vepr-categorizable`, `vepr-commentable`, `vepr-taggable`, `vepr-translatable`).
 - `templates/` - Starter project templates consumed by `create-vepr` (`basic-next`).
 - `skills/` - Public Agent Skill (`skills/vepr/`) for AI coding assistants (`npx skills add vepr-lab/vepr`).
 - `docs/` - Documentation sources:

@@ -1,4 +1,5 @@
 import {
+  AppError,
   CACHE_PROVIDER,
   COOKIE_STORE,
   type ICacheProvider,
@@ -7,7 +8,7 @@ import {
   Injectable,
 } from "@vepr/core";
 import { type ITokenGenerator, TOKEN_GENERATOR } from "../crypto/contracts.js";
-import { augmentPasswordResetSession } from "../extensibility/augment.js";
+import { runAuthFlow } from "../extensibility/flows.js";
 import type {
   PasswordResetAuthSession,
   PasswordResetSession as PasswordResetSessionType,
@@ -46,22 +47,46 @@ export class PasswordResetService {
     @Inject(CACHE_PROVIDER) private readonly cache?: ICacheProvider,
     @Inject(AUTH_NOTIFICATION_SERVICE)
     private readonly notifier?: IAuthNotificationService,
+    private readonly options: { enabled?: boolean } = {},
   ) {}
+
+  private assertEnabled(): void {
+    if (this.options.enabled === false) {
+      throw AppError.Forbidden("Password reset is disabled");
+    }
+  }
 
   async createPasswordResetSession(
     token: string,
     userId: string,
     email: string,
   ): Promise<PasswordResetSessionType> {
+    this.assertEnabled();
     const sessionId = this.tokens.hashToken(token);
 
-    return await this.sessions.create({
+    await runAuthFlow("credentials.password-reset", "before", {
+      flow: "credentials.password-reset",
+      strategyId: "credentials",
+      userId,
+      email,
+    });
+
+    const session = await this.sessions.create({
       id: sessionId,
       email,
       code: this.tokens.generateOtp(),
       expiresAt: new Date(Date.now() + 15 * 60_000),
       userId,
     });
+
+    await runAuthFlow("credentials.password-reset", "after", {
+      flow: "credentials.password-reset",
+      strategyId: "credentials",
+      userId,
+      email,
+    });
+
+    return session;
   }
 
   /**
@@ -139,9 +164,7 @@ export class PasswordResetService {
     const { password, recovery_code, ...safeUser } = baseUser;
 
     const user = await performFullUserAugmentation(safeUser as any);
-    const session = await augmentPasswordResetSession(
-      baseSession as PasswordResetSessionType,
-    );
+    const session = baseSession as PasswordResetSessionType;
 
     return { session, user };
   }
@@ -264,6 +287,7 @@ export class PasswordResetService {
   async validatePasswordResetSession(
     token: string,
   ): Promise<{ session: PasswordResetSessionType; user: any }> {
+    this.assertEnabled();
     const sessionId = this.tokens.hashToken(token);
     const record = await this.sessions.findWithUser(sessionId);
     if (!record) {
@@ -283,6 +307,7 @@ export class PasswordResetService {
     token: string,
     code: string,
   ): Promise<boolean> {
+    this.assertEnabled();
     const sessionId = this.tokens.hashToken(token);
     const record = await this.sessions.findWithUser(sessionId);
     if (!record) return false;
@@ -298,6 +323,7 @@ export class PasswordResetService {
   }
 
   async sendPasswordResetEmail(email: string, code: string): Promise<void> {
+    this.assertEnabled();
     if (this.notifier) {
       await this.notifier.sendPasswordReset(email, code);
     }

@@ -1,360 +1,763 @@
 # `@vepr/auth`
 
-Authentication, session management, password reset, email verification, and cryptographic adapters for Vepr.
-
-## Overview
-
-`@vepr/auth` provides a Clean Architecture authentication layer for Vepr applications. It separates pure domain entities and validation policies from application services, port contracts, and ActiveRecord persistence adapters backed by `@vepr/orm`. It also exposes an extensibility registry so modular packages (such as `@vepr/rbac` or two-factor authentication modules) can augment user identities, augment sessions, intercept login flows, and enforce security requirements.
-
-### Key features
-
-- **Email and password authentication**: Sign-in, sign-up, and sign-out flows with timing-attack-safe password verification and rate limiting (using `@vepr/core`'s `CACHE_PROVIDER`, or an in-memory fallback).
-- **Session management**: Cryptographically random base32 session tokens hashed with SHA-256 (`@oslojs/crypto`) before database storage, HTTP-only cookie handling, `Bearer` token support, and multi-session management (`getUserSessions`, `invalidateOtherSessions`).
-- **Password reset and email verification**: One-time 6-character base32 OTP flows with 15-minute expiration, 5-attempt lockout on password reset, and dummy reset sessions to prevent user enumeration.
-- **Cryptographic adapters**: Bcrypt password hashing, AES-GCM secret-at-rest encryption for recovery codes, and Oslo-based token generation.
-- **Modular extensibility**: Keyed and anonymous callback registries for identity augmentation, session augmentation, login/reset/verification validators, and route-aware security requirements.
-- **Framework integration**: `AuthServiceProvider` and `ApplicationBuilder.withAuth()` for IoC container registration, automatic migrations, route rewrites, and `handleAuthMe` for HTTP route handlers.
-
-## Installation and peer dependencies
-
-Install `@vepr/auth` along with its required workspace peers:
-
-```bash
-bun add @vepr/auth @vepr/core @vepr/orm
-```
-
-### Dependencies and optional peers
-
-| Package | Relationship | Purpose |
-| --- | --- | --- |
-| `@vepr/core` | Dependency (`1.0.0`) | IoC container, `ServiceProvider`, `ApplicationBuilder`, `eventBus`, `COOKIE_STORE`, `REQUEST_CONTEXT`, `CACHE_PROVIDER` |
-| `@vepr/orm` | Dependency (`1.0.0`) | ActiveRecord models (`Model`, `MorphMap`), schema migrations (`runMigrations`) |
-| `@oslojs/binary`, `@oslojs/crypto`, `@oslojs/encoding` | Dependencies | SHA-256 token hashing, base32 encoding, base64 key decoding, binary buffer utilities |
-| `bcryptjs` | Dependency (`^3.0.3`) | Bcrypt password hashing and verification |
-| `date-fns` | Dependency (`^4.4.0`) | Expiration timestamp calculations |
-
-## Package exports
-
-`@vepr/auth` defines three entry points in `package.json`:
-
-| Subpath | Source | Contents |
-| --- | --- | --- |
-| `@vepr/auth` | `src/index.ts` | Domain types and policies, application services, facades, ports, extensibility registries, crypto/notification/repository adapters, `isSystemInstalled`, `AuthServiceProvider`, and `withAuth` |
-| `@vepr/auth/models` | `src/models/index.ts` | ActiveRecord models (`User`, `Session`, `EmailVerification`, `PasswordResetSession`) and attribute interfaces |
-| `@vepr/auth/migrations` | `src/migrations/index.ts` | `authMigrations` array and `runAuthMigrations()` helper |
+Framework-independent authentication engine for Vepr with pluggable
+strategies, shared sessions, identities, validators, augmenters and flow
+extensions.
 
 ## Architecture
 
-`@vepr/auth` follows a layered Clean Architecture / Domain-Driven Design structure:
+`@vepr/auth` has two layers:
 
-| Layer | Directory | Responsibility |
-| --- | --- | --- |
-| **Core & Policies** | `src/` | Core types (`entities.ts`), validation policies (`policies.ts`), `AuthService` (`auth.service.ts`), IoC tokens (`tokens.ts`), and `isSystemInstalled()` (`setup.ts`) |
-| **Feature Modules** | `src/users/`, `src/sessions/`, `src/password-reset/`, `src/verification/` | Feature-grouped models, ports, ActiveRecord repositories, services, and facades |
-| **Crypto & Notifications** | `src/crypto/`, `src/notifications/` | Oslo/Bcrypt/AES-GCM crypto adapters and default mailer/event notification service |
-| **Extensibility & Migrations** | `src/extensibility/`, `src/migrations/`, `src/models/` | Modular callback registries, schema migrations, and `./models` barrel |
-| **Composition and Providers** | `src/providers/`, `src/composition.ts` | `AuthServiceProvider` and `ApplicationBuilder.prototype.withAuth` augmentation |
+1. **Authentication Engine** — shared infrastructure: `AuthUser`,
+   `AuthIdentity`, `IdentityManager`, `SessionManager` (alias of
+   `SessionService`), `AuthStrategyRegistry`, auth flow extensions, validators,
+   identity/session augmenters, security requirements, events, errors and
+   provider lifecycle.
+2. **Authentication Strategies** — concrete ways to authenticate:
+   `CredentialsStrategy` (`id: "credentials"`) and `OAuthStrategy`
+   (`id: "oauth"`). Applications can register custom strategies without
+   changing the package.
 
-## Configuration and provider registration
+The engine never assumes a user has a password, an email login or an external
+provider account. Strategy-specific secrets live on `AuthIdentity`, not on
+`AuthUser`.
 
-### Environment variables
+The package depends only on `@vepr/core` and `@vepr/orm`; it does not depend on
+Next.js, Hono, React or any transport/UI framework.
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `ENCRYPTION_KEY` | Yes (when encrypting/decrypting recovery codes) | - | Base64-encoded 16, 24, or 32-byte key used for `aes-128-gcm`, `aes-192-gcm`, or `aes-256-gcm`. Generate one with `openssl rand -base64 16`. |
-| `AUTH_BCRYPT_ROUNDS` | No | `10` | Bcrypt work factor (clamped to valid range `4`–`31`). Read from `ConfigService` in `AuthServiceProvider` or `process.env.AUTH_BCRYPT_ROUNDS` in `BcryptPasswordHasher`. |
-| `AUTH_PASSWORD_MIN_LENGTH` | No | `8` | Minimum password length validated by `BcryptPasswordHasher.validateStrength()` (must be `>= 1`). |
+### Key directories
 
-### Registering with `ApplicationBuilder`
+| Directory | Responsibility |
+| --- | --- |
+| `src/auth.service.ts` | Credentials orchestration for backward compatibility (signIn, signUp, finalizeLogin, signOut) |
+| `src/strategies/` | Strategy contracts, registry, `CredentialsStrategy`, `OAuthStrategy`, providers, OIDC verification, OAuth state repository |
+| `src/identity/` | `AuthIdentity` contracts, `IdentityManager`, repository and ORM model |
+| `src/sessions/` | Shared `SessionService` / `SessionManager` |
+| `src/extensibility/` | `flows.ts` (Auth Flow Extensions), augmenters, validators, security requirements, routes |
+| `src/users/`, `src/password-reset/`, `src/verification/` | User profile, password reset and email verification modules tied to credentials |
+| `src/migrations/` | `0001_create_auth_tables`, `0002_create_auth_identities_and_oauth` |
 
-`@vepr/auth` augments `@vepr/core`'s `ApplicationBuilder` with `.withAuth(config?)`:
+### Package exports
+
+| Subpath | Contents |
+| --- | --- |
+| `@vepr/auth` | All public types, services, facades, strategies, extensions, crypto and notification adapters, `AuthServiceProvider`, `withAuth` |
+| `@vepr/auth/models` | ActiveRecord models (`User`, `Session`, `EmailVerification`, `PasswordResetSession`) |
+| `@vepr/auth/migrations` | `authMigrations`, `runAuthMigrations()` |
+
+## Configuration
 
 ```ts
-import { ApplicationBuilder } from "@vepr/core";
-import "@vepr/auth";
-
-const app = new ApplicationBuilder()
-  .withAuth({
-    autoMigrate: true,
-    routes: {
-      signIn: "/login",
-      afterLogin: "/dashboard",
-    },
-  });
-
-await app.boot();
-```
-
-You can also register `AuthServiceProvider` directly on a container:
-
-```ts
-import { Container } from "@vepr/core";
+import { Application } from "@vepr/core";
+import { DatabaseServiceProvider } from "@vepr/orm";
 import { AuthServiceProvider } from "@vepr/auth";
 
-const container = new Container();
-const provider = new AuthServiceProvider(container, {
-  autoMigrate: true,
-  routes: { signIn: "/signin" },
-});
-
-provider.register();
-await provider.boot();
+const app = Application.configure()
+  .use(DatabaseServiceProvider)
+  .withAuth({
+    routes: { signIn: "/login", afterLogin: "/dashboard" },
+    sessions: { enabled: true },
+    strategies: {
+      credentials: {
+        enabled: true,
+        registration: true,
+        passwordReset: true,
+        emailVerification: true,
+      },
+      oauth: {
+        enabled: true,
+        providers: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID!,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+            redirectUri: "https://app.example/auth/callback/google",
+          },
+          github: {
+            clientId: process.env.GITHUB_CLIENT_ID!,
+            clientSecret: process.env.GITHUB_CLIENT_SECRET!,
+            redirectUri: "https://app.example/auth/callback/github",
+          },
+        },
+      },
+    },
+  })
+  .create();
 ```
 
-### `AuthConfig` and `DEFAULT_AUTH_ROUTES`
+Defaults preserve the previous behavior:
+
+- `strategies.credentials.enabled = true` with `registration`,
+  `passwordReset` and `emailVerification` enabled.
+- `strategies.oauth.enabled = false`.
+- `sessions.enabled = true`.
+- `routes` fall back to `DEFAULT_AUTH_ROUTES`.
+- `autoMigrate = true` when a database is connected.
+
+Validation checks only active strategies. Enabling OAuth requires at least one
+provider with `clientId` and `clientSecret`. Disabling credentials means the
+`PASSWORD_HASHER` port is not registered or resolved at all.
+
+Environment variables: `ENCRYPTION_KEY` (base64 16/24/32-byte key for
+`SECRET_CIPHER`, used by recovery codes and OAuth state PKCE verifiers),
+`AUTH_BCRYPT_ROUNDS`, `AUTH_PASSWORD_MIN_LENGTH`.
+
+## Strategies
+
+### Contract
 
 ```ts
-export interface AuthConfig {
-  routes?: Partial<AuthRoutesConfig>;
-  autoMigrate?: boolean; // Defaults to true when database connection is initialized
+type AuthStrategyId = string;
+
+interface AuthStrategyCapabilities {
+  [capability: string]: boolean | string[] | undefined;
 }
 
-export const DEFAULT_AUTH_ROUTES: AuthRoutesConfig = {
-  signIn: "/signin",
-  signUp: "/signup",
-  forgotPassword: "/forgot-password",
-  resetPassword: "/reset-password",
-  verifyEmail: "/verify-email",
-  afterLogin: "/",
-  afterLogout: "/signin",
-};
-```
-
-During `AuthServiceProvider.boot()`:
-1. If `autoMigrate` is not `false` and `isDatabaseInitialized()` is `true`, `runAuthMigrations()` runs.
-2. `isSystemInstalled()` checks if at least one user exists (publishing `"system:not-installed"` if none exist or the table is missing).
-3. Resolved services (`user`, `session`, `passwordReset`, `emailVerification`, `auth`, `passwordHasher`, and `routes`) are bound into the global auth context via `bindAuthContext()`.
-4. If `ROUTER_SERVICE` is registered in the container, custom route overrides that differ from `DEFAULT_AUTH_ROUTES` are registered as rewrites.
-
-### Optional `@vepr/rbac` integration
-
-When `@vepr/rbac` is also registered in the application, `RbacServiceProvider.boot()` automatically:
-- Subscribes to `"system:auth:user-created"` to assign the default role (`"user"` by default) to newly created users.
-- Calls `registerIdentityAugmenter("vepr:rbac", ...)` so every `FullUser` returned by `SessionService.validateSessionToken()`, `AuthService.signIn()`, `AuthService.signUp()`, and `AuthService.finalizeLogin()` includes `roles: string[]` and `permissions: string[]`.
-
-## Database migrations and models
-
-### Migrations (`@vepr/auth/migrations`)
-
-`0001_create_auth_tables` creates four tables:
-
-| Table | Columns | Notes |
-| --- | --- | --- |
-| `users` | `id` (PK), `email` (unique), `name`, `password` (nullable), `image` (nullable), `recovery_code` (`bytea`, not null), `email_verified_at` (nullable), `created_at`, `updated_at` | Stores user credentials and AES-GCM encrypted recovery codes |
-| `sessions` | `id` (PK), `user_id` (FK -> `users.id`, cascade delete), `metadata` (`json`), `expires_at`, `created_at`, `updated_at` | `id` stores the SHA-256 hex digest of the session token |
-| `verification_requests` | `id` (PK), `email`, `code`, `user_id` (FK -> `users.id`, cascade delete), `expires_at`, `created_at`, `updated_at` | Stores email verification OTP requests |
-| `reset_sessions` | `id` (PK), `email`, `code`, `email_verified` (default `false`), `user_id` (FK -> `users.id`, cascade delete), `expires_at`, `created_at`, `updated_at` | Stores password reset OTP sessions |
-
-Run migrations manually when `autoMigrate` is disabled:
-
-```ts
-import { runAuthMigrations } from "@vepr/auth/migrations";
-
-await runAuthMigrations();
-```
-
-### ActiveRecord models (`@vepr/auth/models`)
-
-- **`User`**: Table `users`, `morphAlias = "user"` (registered in `MorphMap`), `hidden = ["password", "recovery_code"]`, datetime casts on `emailVerifiedAt`, `createdAt`, `updatedAt`, and `sessions()` `hasMany(Session, "user_id")` relation.
-- **`Session`**: Table `sessions`, casts `metadata` as `json` and timestamps as `datetime`, `user()` `belongsTo(User, ...)` relation.
-- **`EmailVerification`**: Table `verification_requests`, datetime casts, `user()` `belongsTo(User, "user_id")` relation.
-- **`PasswordResetSession`**: Table `reset_sessions`, boolean casts on `emailVerified`/`email_verified`, datetime casts, `user()` `belongsTo(User, "user_id")` relation.
-
-## API reference
-
-### Domain entities and validation policies
-
-- **Types**: `UserRole`, `UserPermission`, `User`, `Session`, `PasswordResetSession`, `FullUser`, `AuthSession`, `SessionFlags`, `UserSession`, `AuthResponse`, `PasswordResetAuthSession`, `LoginInput`, `RegisterInput`, `AuthRoutesConfig`, `AuthConfig`, `AuthEventPayloads`.
-- **Policies**:
-  - `isValidEmail(email: string): boolean` - checks non-empty string under 256 characters matching email format.
-  - `isValidUsername(username: string): boolean` - checks trimmed string with length `> 3` and `< 32`.
-  - `validateLoginInput(data: LoginInput)` - validates email format and password length `>= 8`, returning `{ valid: true }` or `{ valid: false; message: string }`.
-  - `validateRegisterInput(data: RegisterInput)` - validates `username.length >= 3`, valid email, `password.length >= 8`, and `terms === true`.
-
-### Application services
-
-#### `AuthService`
-
-- `signIn(data: LoginInput): Promise<AuthResponse>` - validates input, enforces rate limits (`5` failed attempts per 15 minutes per email and per IP), verifies password (running a dummy bcrypt comparison when the user does not exist), runs `authValidators`, creates a 7-day session, sets the `session` HTTP-only cookie, augments the user, and publishes `"system:auth:login"` and `"system:auth:session-created"`.
-- `signUp(data: RegisterInput): Promise<AuthResponse>` - validates input, checks email uniqueness, creates user, creates session and cookie, creates an email verification request, augments the user, and publishes `"system:auth:signup"`, `"system:auth:register"`, and `"system:auth:session-created"`.
-- `finalizeLogin(userId: string, flags?: SessionFlags): Promise<AuthResponse>` - creates a session with custom flags after multi-factor or interception challenges and publishes `"system:auth:session-created"`.
-- `signOut(): Promise<void>` - delegates to `SessionService.sessionSignOut()`.
-
-#### `UserService`
-
-- `verifyUsernameInput(username: string): Promise<boolean>`
-- `isEmailAvailable(email: string): Promise<boolean>`
-- `createUser(email: string, username: string, password: string): Promise<User>` - hashes password, generates and encrypts recovery code, publishes `"system:auth:user-created"`, and sends recovery code via `IAuthNotificationService`.
-- `createOAuthUser(email: string, name: string, image?: string): Promise<User>` - creates user with `emailVerifiedAt = new Date()` and encrypted recovery code, and publishes `"system:auth:user-created"`.
-- `getUserById(userId: string): Promise<User | null>`
-- `getUserFromEmail(email: string): Promise<User | null>`
-- `getUserRecoveryCode(userId: string): Promise<string>` - throws `AppError.BadRequest` if missing.
-- `resetUserRecoveryCode(userId: string): Promise<string>` - throws `AppError.BadRequest` if user not found; generates, encrypts, persists, and emails a new recovery code.
-- `updateUserPassword(userId: string, password: string): Promise<void>`
-- `updateUserName(userId: string, name: string): Promise<void>`
-- `updateUserAvatar(userId: string, image: string): Promise<void>`
-- `updateUserEmailAndSetEmailAsVerified(userId: string, email: string): Promise<void>`
-- `setUserAsEmailVerifiedIfEmailMatches(userId: string, email: string): Promise<boolean>`
-- `getUserPasswordHash(userId: string): Promise<string | null>` - throws `AppError.BadRequest` if user not found.
-
-#### `SessionService`
-
-- `getIPAddress(): Promise<string | null>` - checks `cf-connecting-ip`, `x-real-ip`, `x-client-ip`, and `x-forwarded-for` headers using `node:net`'s `isIP`.
-- `validateSessionToken(token: string): Promise<AuthSession>` - hashes token, loads session with user, strips `password`, `recovery_code`, and `recoveryCode`, checks expiration (removing expired sessions), restores `metadata` flags, and runs user and session augmenters.
-- `getCurrentSession(): Promise<AuthSession>` - extracts a `Bearer` token from the `Authorization` header or falls back to the `session` cookie.
-- `createSession(token: string, userId: string, flags: SessionFlags): Promise<Session>` - creates a 7-day session with hashed token ID.
-- `generateSessionToken(): Promise<string>`
-- `setSessionTokenCookie(token: string, expiresAt: Date): Promise<void>`
-- `deleteSessionTokenCookie(): Promise<void>`
-- `updateSessionMetadata(flags: SessionFlags): Promise<void>`
-- `invalidateSession(sessionId: string): Promise<void>`
-- `invalidateUserSessions(userId: string): Promise<void>`
-- `getUserSessions(userId: string, currentSessionId: string): Promise<UserSession[]>`
-- `invalidateOtherSessions(userId: string, currentSessionId: string): Promise<void>`
-- `sessionSignOut(): Promise<void>` - invalidates current session, deletes cookie, publishes `"system:auth:signed-out"`, and redirects to `routes.signIn`.
-
-#### `PasswordResetService`
-
-- `createPasswordResetSession(token: string, userId: string, email: string): Promise<PasswordResetSession>` - creates a 15-minute reset session with a 6-character OTP.
-- `createDummyPasswordResetSession(token: string, email: string): Promise<PasswordResetSession>` - creates an in-memory 15-minute dummy session for unregistered emails to prevent user enumeration.
-- `validatePasswordResetSessionToken(token: string): Promise<PasswordResetAuthSession>`
-- `verifyResetCode(sessionId: string, code: string): Promise<{ valid: boolean; error?: string }>` - enforces a 5-attempt limit before deleting the session and cookie.
-- `setPasswordResetSessionAsEmailVerified(sessionId: string): Promise<void>`
-- `invalidateUserPasswordResetSessions(userId: string): Promise<void>`
-- `getCurrentPasswordResetSession(): Promise<PasswordResetAuthSession>` - reads the `password_reset_session` cookie.
-- `setPasswordResetSessionTokenCookie(token: string, expiresAt: Date): Promise<void>`
-- `deletePasswordResetSessionTokenCookie(): Promise<void>`
-- `validatePasswordResetSession(token: string): Promise<{ session: PasswordResetSession; user: any }>` - throws `Error` if missing, expired, or unverified.
-- `verifyPasswordResetSessionCode(token: string, code: string): Promise<boolean>`
-- `sendPasswordResetEmail(email: string, code: string): Promise<void>`
-
-#### `EmailVerificationService`
-
-- `initEmailVerification(): Promise<void>` - registers a security requirement redirecting unverified users to `${routes.verifyEmail}?unverified`.
-- `getUserEmailVerificationRequest(userId: string, id: string): Promise<EmailVerificationRequestType | null>`
-- `createEmailVerificationRequest(userId: string, email: string): Promise<EmailVerificationRequestType>` - deletes existing requests for the user and creates a 15-minute OTP request.
-- `deleteUserEmailVerificationRequest(userId: string): Promise<void>`
-- `sendVerificationEmail(email: string, code: string): Promise<void>`
-- `setEmailVerificationRequestCookie(request: EmailVerificationRequestType): Promise<void>` - sets the `email_verification` cookie.
-- `deleteEmailVerificationRequestCookie(): Promise<void>`
-- `getUserEmailVerificationRequestFromRequest(): Promise<EmailVerificationRequestType | null>`
-
-### Facades and HTTP helpers
-
-All methods on `UserService`, `SessionService`, `PasswordResetService`, and `EmailVerificationService` are also exported as standalone async facade functions that resolve from `authContext()` (or fall back to `app(...)`).
-
-`session.facade.ts` additionally exports:
-- `handleAuthMe(): Promise<Response>` - returns JSON `{ session, user }` with HTTP status `200` when authenticated or `401` when unauthenticated.
-- `checkEmailAvailability(email: string): Promise<boolean>` - legacy alias for `isEmailAvailable`.
-
-### Ports and IoC tokens
-
-| Token | Symbol | Interface | Default adapter |
-| --- | --- | --- | --- |
-| `PASSWORD_HASHER` | `Symbol.for("vepr:auth:password-hasher")` | `IPasswordHasher` | `BcryptPasswordHasher` |
-| `SECRET_CIPHER` | `Symbol.for("vepr:auth:secret-cipher")` | `ISecretCipher` | `AesSecretCipher` |
-| `TOKEN_GENERATOR` | `Symbol.for("vepr:auth:token-generator")` | `ITokenGenerator` | `OsloTokenGenerator` |
-| `AUTH_NOTIFICATION_SERVICE` | `Symbol.for("vepr:auth:notification-service")` | `IAuthNotificationService` | `DefaultAuthNotificationService` |
-| `USER_REPOSITORY` | `Symbol.for("vepr:auth:user-repository")` | `IUserRepository` | `ActiveRecordUserRepository` |
-| `SESSION_REPOSITORY` | `Symbol.for("vepr:auth:session-repository")` | `ISessionRepository` | `ActiveRecordSessionRepository` |
-| `PASSWORD_RESET_REPOSITORY` | `Symbol.for("vepr:auth:password-reset-repository")` | `IPasswordResetRepository` | `ActiveRecordPasswordResetRepository` |
-| `EMAIL_VERIFICATION_REPOSITORY` | `Symbol.for("vepr:auth:email-verification-repository")` | `IEmailVerificationRepository` | `ActiveRecordEmailVerificationRepository` |
-| `AUTH_ROUTES` | `Symbol.for("vepr:auth:routes")` | `AuthRoutesConfig` | `DEFAULT_AUTH_ROUTES` |
-| `ROUTER_SERVICE` | `Symbol.for("vepr:router:service")` | `any` | Optional external router service |
-
-### Extensibility registries
-
-`AuthCallbackRegistry<T>` supports both keyed (`register(id, fn)`) and anonymous (`register(fn)`) callbacks, `.unregister()`, `.add()`, `.delete()`, `.has()`, `.clear()`, `.size`, and iteration.
-
-| Registry / Helper | Purpose |
-| --- | --- |
-| `registerIdentityAugmenter` / `unregisterIdentityAugmenter` / `augmentUser` / `performFullUserAugmentation` | Attach extra fields (such as `roles` and `permissions`) to `FullUser` |
-| `registerSessionAugmenter` / `unregisterSessionAugmenter` / `augmentSession` | Attach extra fields and merge `flags` onto `Session` |
-| `registerPasswordResetSessionAugmenter` / `unregisterPasswordResetSessionAugmenter` / `augmentPasswordResetSession` | Augment `PasswordResetSession` |
-| `registerAuthValidator` / `unregisterAuthValidator` | Intercept `AuthService.signIn()` before session creation (for example, 2FA challenges) |
-| `registerPasswordResetValidator` / `unregisterPasswordResetValidator` / `runPasswordResetValidators` | Intercept password reset flows |
-| `registerEmailVerificationValidator` / `unregisterEmailVerificationValidator` / `runEmailVerificationValidators` | Intercept email verification flows |
-| `registerSecurityRequirement` / `unregisterSecurityRequirement` / `checkSecurity` | Evaluate session security requirements with optional route path exemption |
-| `bindAuthContext` / `isAuthContextBound` / `authContext` / `getAuthRoutes` | Manage the bound auth singleton context |
-
-### Infrastructure helpers
-
-- **Crypto**: `BcryptPasswordHasher`, `OsloTokenGenerator`, `AesSecretCipher`, `getEncryptionKey()`, `getAlgorithm(key)`, `encrypt(data)`, `encryptString(data)`, `decrypt(encrypted)`, `decryptToString(data)`, `hashPassword(password)`, `verifyPasswordHash(hash, password)`, `verifyPasswordStrength(password)`.
-- **Notifications**: `DefaultAuthNotificationService` (uses `Symbol.for("vepr:communication:mailer")` when available, otherwise logs to `console.info`, and publishes events via `EVENT_BUS`), plus helpers `sendVerifyEmail`, `sendResetPassword`, `sendRecoveryCode`, and `send2FACode`.
-- **Setup**: `isSystemInstalled()` checks if any user exists in `users` and publishes `"system:not-installed"` when the count is zero or the table does not exist.
-
-### Domain events
-
-| Event | Payload |
-| --- | --- |
-| `system:auth:validate-factors` | `{ userId: string; email: string }` |
-| `system:auth:session-created` | `{ session: Session; user: User }` |
-| `system:auth:login` | `{ session: Session; user: User }` |
-| `system:auth:user-created` | `{ userId: string; email: string; name: string }` |
-| `system:auth:signup` | `{ session: Session; user: User }` |
-| `system:auth:register` | `{ session: Session; user: User }` |
-| `system:auth:signed-out` | `{ user: User }` |
-| `system:auth:password-reset:requested` | `{ userId?: string; email: string; code?: string }` |
-| `system:auth:password-reset:completed` | `{ userId: string }` |
-| `system:auth:verification-requested` | `{ userId?: string; email: string; code?: string }` |
-| `system:auth:email-verified` | `{ userId: string; email: string }` |
-| `system:auth:recovery-code:generated` | `{ email: string; recoveryCode: string }` |
-| `system:auth:2fa-code:requested` | `{ email: string; code: string }` |
-| `system:not-installed` | `{ timestamp: number }` |
-
-## Practical usage examples
-
-### Authenticating and reading the current session
-
-```ts
-import { app } from "@vepr/core";
-import { AuthService, getCurrentSession } from "@vepr/auth";
-
-const auth = await app(AuthService);
-
-const result = await auth.signIn({
-  email: "alice@example.com",
-  password: "super-secret-password",
-});
-
-if (result.status === "SUCCESS") {
-  console.log("Signed in:", result.user.email);
-} else if (result.status === "CHALLENGE_REQUIRED") {
-  console.log("Challenge required:", result.type);
-} else {
-  console.error("Sign-in failed:", result.message);
+interface AuthStrategy {
+  readonly id: AuthStrategyId;
+  readonly type: string;
+  readonly capabilities: AuthStrategyCapabilities;
+  initialize(context: AuthStrategyContext): Promise<void>;
+  dispose?(): Promise<void>;
 }
-
-// Later, inside a request context:
-const { session, user } = await getCurrentSession();
 ```
 
-### Registering a custom security requirement and identity augmenter
+`AuthStrategyContext` gives a strategy the container, resolved auth config,
+its own `strategyConfig`, and shared services: `users`, `sessions`,
+`identities`, `tokens`, `cipher`, optional `hasher`, `notifications`,
+`passwordReset`, `emailVerification`, `auth`, `cache`, `oauthStates`.
+
+Strategies have specialized operational methods instead of one universal
+`authenticate()`. `CredentialsStrategy` exposes `authenticate`, `register`,
+`changePassword`, `requestPasswordReset`. `OAuthStrategy` exposes `begin`,
+`callback`, `linkIdentity`, `unlinkIdentity`, `resolveIdentity`,
+`listProviders`, `getProvider`.
+
+### Registry
 
 ```ts
 import {
-  registerIdentityAugmenter,
-  registerSecurityRequirement,
-  checkSecurity,
+  getAuthStrategyRegistry,
+  registerAuthStrategy,
+  unregisterAuthStrategy,
+  clearAuthStrategies,
 } from "@vepr/auth";
 
-registerIdentityAugmenter("app:profile", async (user) => ({
-  displayName: user.name.trim(),
-}));
+const registry = getAuthStrategyRegistry(); // global singleton
+registry.register(strategy, { enabled: true }); // throws on duplicate ID
+registry.register("custom", strategy);           // throws on ID mismatch
+registry.unregister("custom");                   // disposes initialized strategy
+registry.get("credentials");
+registry.hasCapability("oauth", "accountLinking");
+registry.isEnabled("oauth");
+registry.isInitialized("oauth");
+```
 
-registerSecurityRequirement("app:onboarding", async (_session, user, path) => {
-  if (path?.startsWith("/onboarding")) {
-    return { satisfied: true };
-  }
-  if (!user.emailVerifiedAt) {
-    return { satisfied: false, redirect: "/verify-email" };
-  }
-  return { satisfied: true };
+`initialize(context, { isEnabled, getStrategyConfig })` initializes strategies
+in registration order. Only enabled strategies are initialized. `boot()`
+records built-in strategies (`credentials`, `oauth`) with their enabled flag.
+Disabled strategies remain registered but are not initialized. Duplicate IDs
+throw. Initialization errors reject with `AuthStrategyInitError` and the
+strategy stays uninitialized. `AuthServiceProvider.shutdown()` disposes
+strategies.
+
+### Credentials strategy
+
+Optional strategy (`id: "credentials"`, `type: "credentials"`). Capabilities
+reflect configuration: `login`, `registration`, `password`, `passwordReset`,
+`emailVerification`, `passwordless: false`, `accountLinking: false`.
+
+- Registration creates a user and a credentials identity whose `secret` is the
+  password hash. `users.password` is kept as a legacy compatibility shadow.
+- Login verifies the hash from the credentials identity (fallback to
+  `users.password`), applies rate limiting, runs auth validators with
+  `{ strategyId: "credentials" }`, creates a session through the shared
+  `SessionService` and publishes `system:auth:login` and
+  `system:auth:session-created`.
+- `registration: false` makes `signUp` return an error and
+  `CredentialsStrategy.register` throw.
+- `passwordReset: false` / `emailVerification: false` disable the
+  corresponding services with a forbidden error.
+- `changePassword` verifies the current password, validates strength, runs
+  `credentials.password-change` flow extensions and synchronizes the identity
+  secret.
+- Password reset and email verification belong to this strategy; OAuth-only
+  apps do not need them.
+
+### OAuth / OIDC strategy
+
+`OAuthStrategy` (`id: "oauth"`, `type: "oauth"`) is one universal strategy for
+all providers. OAuth 2.0 is used when OIDC is not configured; OIDC is preferred
+when available.
+
+Implemented security controls:
+
+- Authorization Code Flow with PKCE (`S256`) by default.
+- Random `state` stored only as SHA-256 hash in `auth_oauth_states`, single use
+  with atomic consumption and 10-minute expiry.
+- PKCE verifier encrypted with `SECRET_CIPHER`; nonce for OIDC.
+- Token exchange error handling; cancelled authorization returns
+  `{ status: "ERROR" }`.
+- OIDC ID Token verification: JWKS signature (RS256/384/512, ES256/384/512),
+  issuer, audience, authorized party, expiration with clock skew, nonce and
+  subject. Profile claims are trusted only after verification.
+- OAuth 2.0 providers (for example GitHub) fetch the profile with the access
+  token; GitHub falls back to `/user/emails` when the public email is missing.
+- Explicit account linking only. An existing account with the same email is
+  never linked automatically; the callback throws a conflict asking the user
+  to sign in and link explicitly.
+- Unlinking refuses to remove the last identity.
+
+Built-in provider presets: `google`, `github`, `microsoft`, `apple`. Any
+provider can be defined with explicit endpoints:
+
+```ts
+strategies: {
+  oauth: {
+    enabled: true,
+    providers: {
+      // Built-in preset, only credentials and redirect URI.
+      google: {
+        clientId: "...",
+        clientSecret: "...",
+        redirectUri: "https://app.example/auth/callback/google",
+      },
+      // Custom OIDC provider.
+      corp: {
+        clientId: "...",
+        clientSecret: "...",
+        redirectUri: "https://app.example/auth/callback/corp",
+        authorizationEndpoint: "https://sso.example/authorize",
+        tokenEndpoint: "https://sso.example/token",
+        userInfoEndpoint: "https://sso.example/userinfo",
+        jwksUri: "https://sso.example/jwks",
+        issuer: "https://sso.example",
+        scopes: ["openid", "email", "profile"],
+        oidc: true,
+        mapProfile: (profile) => ({
+          providerUserId: String(profile.id),
+          email: profile.email,
+          name: profile.displayName,
+        }),
+      },
+    },
+  },
+}
+```
+
+Provider options: `enabled`, `clientId`, `clientSecret`, `redirectUri`,
+`scopes`, `issuer`, `authorizationEndpoint`, `tokenEndpoint`,
+`userInfoEndpoint`, `jwksUri`, `oidc`, `authorizationParams`, `mapProfile`.
+`strategies.oauth.fetch` can inject a fetch implementation for tests or custom
+runtimes.
+
+Facade helpers: `beginOAuthLogin`, `handleOAuthCallback`,
+`linkOAuthIdentity`, `unlinkOAuthIdentity`. For explicit account linking call
+`beginOAuthLogin({ providerId, linkUserId, redirectUri })` while the user is
+signed in.
+
+## AuthUser and AuthIdentity
+
+```ts
+interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null;
+  emailVerifiedAt?: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date | null;
+}
+
+interface AuthIdentity {
+  id: string;
+  userId: string;
+  strategyId: string;
+  providerId: string | null;
+  providerUserId: string;
+  secret?: string | null; // credentials password hash
+  metadata: Record<string, any>;
+  createdAt?: Date;
+  updatedAt?: Date | null;
+}
+```
+
+A user can have many identities (credentials, Google, GitHub, passkeys in the
+future). `IdentityManager` provides `createIdentity`, `getIdentity`,
+`findIdentity`, `findUserByIdentity`, `listIdentities`, `linkIdentity`,
+`unlinkIdentity`, `updateSecret`, `updateMetadata`. Linking is explicit and
+conflict-safe; duplicate `(strategyId, providerId, providerUserId)` tuples are
+rejected. Credentials identities use `providerId: null` and the lowercase email
+as `providerUserId`.
+
+## Session Manager
+
+`SessionService` is the single owner of sessions and is also exported as
+`SessionManager` (same class and container token). All strategies must create
+sessions through it after successful authentication: generate token, hash and
+store it, set the HTTP-only cookie, augment session and user, validate,
+invalidate. Strategies never implement their own session system. Future
+`@vepr/mfa` integration uses the same session, `AuthFlowExtensions`, strategy
+registry and validators; no MFA code lives in `@vepr/auth`.
+
+## Auth Flow Extensions
+
+Extend the lifecycle of specific authentication operations without changing
+strategy code.
+
+```ts
+import {
+  registerAuthFlowExtension,
+  unregisterAuthFlowExtension,
+  defineAuthFlowExtension,
+} from "@vepr/auth";
+
+registerAuthFlowExtension({
+  id: "audit-auth-flows",
+  supports: (flow) => flow === "credentials.login" || flow === "oauth.callback",
+  before: async (context) => {
+    // Pre-authentication logic. Context never contains passwords or tokens.
+  },
+  after: async (context) => {
+    // Post-authentication logic.
+  },
 });
 ```
 
-### Exposing the `/api/auth/me` route handler
+Built-in flow IDs: `credentials.login`, `credentials.register`,
+`credentials.password-reset`, `credentials.password-change`,
+`credentials.email-verification`, `oauth.begin`, `oauth.callback`,
+`oauth.identity-link`, `oauth.identity-unlink`. Custom strategies can use any
+string identifier.
+
+- Asynchronous, sequential, deterministic registration order.
+- `supports(flow)` selects flows; non-matching extensions are not called.
+- Typed contexts through `AuthFlowContext<"credentials.login">` or
+  `defineAuthFlowExtension<"credentials.login">`; unknown flows receive
+  `GenericAuthFlowContext`. Contexts include only safe fields such as `flow`,
+  `strategyId`, `userId`, `email`, `providerId`, `identityId`, `session`,
+  `user`, `isNewUser`, `returnTo` — never passwords, OTP codes, tokens or
+  secrets.
+- Errors in `before` or `after` propagate and abort the operation.
+- `unregisterAuthFlowExtension(id)`, `listAuthFlowExtensions()`,
+  `clearAuthFlowExtensions()`, `runAuthFlow(flow, stage, context)`.
+
+## Extension System
+
+The existing mechanisms keep their semantics:
+
+- `registerIdentityAugmenter` / `unregisterIdentityAugmenter` — extend user
+  data (for example RBAC roles). Async, registration order, errors propagate.
+- `registerSessionAugmenter` / `unregisterSessionAugmenter` — extend session
+  data independently of the strategy. Async, registration order.
+- `registerAuthValidator` / `unregisterAuthValidator` — run after successful
+  authentication before session creation; first returned `AuthResponse`
+  intercepts the flow. Context now includes optional `{ strategyId }` for both
+  credentials and OAuth.
+- `registerPasswordResetValidator` / `unregisterPasswordResetValidator` and
+  `registerEmailVerificationValidator` /
+  `unregisterEmailVerificationValidator` — preserved for compatibility and
+  tied to the credentials scope.
+- `registerSecurityRequirement` / `unregisterSecurityRequirement`,
+  `checkSecurity` — unchanged semantics; requirements are not middleware and
+  run only where the application calls `checkSecurity`.
+
+### Removed mechanism
+
+`registerPasswordResetSessionAugmenter`,
+`unregisterPasswordResetSessionAugmenter`, `augmentPasswordResetSession` and
+`passwordResetSessionAugmenters` were removed. A password reset session is a
+temporary credentials operation, not an authenticated session. Use Auth Flow
+Extensions for `credentials.password-reset` instead.
+
+## Migrations and compatibility
+
+Migration `0001_create_auth_tables` is unchanged. Migration
+`0002_create_auth_identities_and_oauth` adds:
+
+- `auth_identities`: unique `(strategy_id, provider_id, provider_user_id)`,
+  `secret` for strategy secrets, `metadata` JSON, FK to `users` with cascade.
+- `auth_oauth_states`: hashed single-use state, encrypted PKCE verifier,
+  nonce, redirect URI, optional return target and link user, expiry,
+  consumption timestamp.
+
+Data migration: every existing user with a non-empty `users.password` receives
+a credentials identity (`provider_id = ""`, `provider_user_id = lower(email)`,
+`secret = users.password`). Users without a password receive no credentials
+identity. Existing user IDs, sessions, `reset_sessions` and
+`verification_requests` are preserved. `users.password` remains as a
+compatibility shadow during migration; authentication reads the identity with
+fallback to the legacy column.
+
+Backward compatibility:
+
+- `AuthService`, `UserService`, `SessionService`, facades, models, tokens,
+  events and default routes keep working.
+- `withAuth({ routes })` without `strategies` behaves as before (credentials
+  enabled).
+- Default config does not require OAuth.
+
+Breaking changes:
+
+- The password reset session augmenter API is removed (see above).
+- `registerAuthValidator` handlers receive a second optional argument; existing
+  one-argument handlers still work.
+
+## Usage examples
+
+### Credentials only
 
 ```ts
-export { handleAuthMe as GET } from "@vepr/auth";
+Application.configure()
+  .use(DatabaseServiceProvider)
+  .withAuth({
+    strategies: {
+      credentials: {
+        enabled: true,
+        registration: true,
+        passwordReset: true,
+        emailVerification: true,
+      },
+      oauth: { enabled: false },
+    },
+  });
 ```
+
+Use `AuthService.signIn` / `signUp` / `signOut` and `getCurrentSession()` as
+before.
+
+### OAuth only (for example Google)
+
+```ts
+Application.configure()
+  .use(DatabaseServiceProvider)
+  .withAuth({
+    strategies: {
+      credentials: { enabled: false },
+      oauth: {
+        enabled: true,
+        providers: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID!,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+            redirectUri: "https://app.example/auth/callback/google",
+          },
+        },
+      },
+    },
+  });
+```
+
+```ts
+// Start: return or redirect the user to the provider.
+const { authorizationUrl, state } = await beginOAuthLogin({
+  providerId: "google",
+  returnTo: "/dashboard",
+});
+
+// Callback route: verify state, exchange code and create the shared session.
+const result = await handleOAuthCallback({
+  state: searchParams.get("state") ?? "",
+  code: searchParams.get("code") ?? undefined,
+  error: searchParams.get("error") ?? undefined,
+});
+if (result.status === "SUCCESS") {
+  // Session cookie is already set by SessionService.
+}
+```
+
+No password hasher, password reset or email verification configuration is
+required.
+
+### Credentials + OAuth with explicit linking
+
+```ts
+// User is already signed in with credentials.
+const { authorizationUrl } = await beginOAuthLogin({
+  providerId: "google",
+  linkUserId: currentUser.id,
+  redirectUri: "https://app.example/auth/link/callback",
+});
+```
+
+### Custom strategy
+
+```ts
+import {
+  registerAuthStrategy,
+  type AuthStrategy,
+  type AuthStrategyContext,
+} from "@vepr/auth";
+
+const apiKeyStrategy: AuthStrategy = {
+  id: "api-key",
+  type: "api-key",
+  capabilities: { login: true, password: false },
+  async initialize(context: AuthStrategyContext) {
+    this.context = context;
+  },
+  async dispose() {
+    this.context = undefined;
+  },
+  context: undefined as AuthStrategyContext | undefined,
+};
+
+registerAuthStrategy(apiKeyStrategy);
+
+Application.configure()
+  .use(DatabaseServiceProvider)
+  .withAuth({
+    strategies: {
+      credentials: { enabled: false },
+      "api-key": { enabled: true },
+    },
+  });
+```
+
+Register custom strategies before `app.bootstrap()` / provider `boot()`.
+
+### Custom Auth Flow Extension
+
+```ts
+import { defineAuthFlowExtension, registerAuthFlowExtension } from "@vepr/auth";
+
+const extension = defineAuthFlowExtension<"credentials.login">({
+  id: "audit:login",
+  supports: (flow) => flow === "credentials.login",
+  before: async (context) => {
+    await audit.log("login-attempt", { email: context.email });
+  },
+  after: async (context) => {
+    await audit.log("login-success", { userId: context.userId });
+  },
+});
+
+registerAuthFlowExtension(extension);
+// Later: unregisterAuthFlowExtension("audit:login");
+```
+
+## Background processing (JobQueue)
+
+`@vepr/auth` uses the `@vepr/core` `JOB_QUEUE` (`IJobQueue`) as its standard background
+processing mechanism. Critical authentication work (password verification, OAuth/OIDC
+callback validation, signature and token verification, session validation and
+creation, session revocation, identity writes, validators, security requirements,
+authorization decisions) always runs synchronously in the request. Notifications,
+security alerts and maintenance run as jobs.
+
+### Architecture
+
+```
+Auth request ──▶ Domain change + encrypted auth_notifications row
+                   + auth_outbox row (same ORM transaction)
+                           │ commit
+                           ▼
+                   AuthOutboxService.flushPending()
+                           │ queue.enqueue(jobName, payload, options)
+                           ▼
+                 @vepr/core JobQueue (Memory or Database/Redis)
+                           │
+            worker process (vepr queue:work / QueueServiceProvider)
+                           ▼
+                 Auth job handler ──▶ domain service / @vepr/mail
+```
+
+- Job payloads contain only identifiers (`{ notificationId }`).
+- Notification data that the worker needs (verification codes, reset codes,
+  recovery codes) is stored encrypted with `SECRET_CIPHER` in `auth_notifications`.
+- `AuthService.signUp()` and `OAuthStrategy.callback()` wrap their writes in an ORM
+  transaction. Outbox rows are written in that transaction, so a rollback removes
+  them with the domain change. After commit the outbox flushes immediately.
+- The outbox is **not** a second queue. It only guarantees that committed work reaches
+  the existing JobQueue and stays retryable after a crash or dispatch failure.
+
+### Auth Jobs
+
+| Job name | Payload | Purpose | Idempotency / retry |
+| --- | --- | --- | --- |
+| `auth.notification.send` | `{ notificationId }` | Delivers one queued notification through the mailer or custom notification service. | Notification is claimed atomically and skipped when already `sent`; transport errors return it to `pending` and are retried by the queue. |
+| `auth.sessions.cleanup` | `{}` | Deletes sessions past `expires_at`. | Repeated deletes are safe; guarded by the `sessions-cleanup` lock. |
+| `auth.tokens.cleanup` | `{}` | Deletes expired verification requests, password reset sessions, OAuth states and old notifications. | Repeated deletes are safe; guarded by the `tokens-cleanup` lock. |
+| `auth.maintenance.run` | `{ scheduledFor? }` | Runs outbox recovery plus session and token cleanup, then advances the maintenance schedule. | Guarded by the `maintenance` lock; a slot can only be completed once. |
+| `auth.outbox.dispatch` | `{ outboxId? }` | Flushes pending outbox rows into the JobQueue. | Safe to run repeatedly; rows are claimed with `claimed_until`. |
+
+Template/domain rules are unchanged: cleanup never replaces TTL checks. Sessions,
+verification tokens, reset sessions and OAuth states are still validated on every use.
+
+### Handler registration and worker processes
+
+`AuthServiceProvider.register()` starts handler registration and `boot()` awaits it,
+so the app context and standalone worker processes both register handlers.
+`registerAuthJobHandlers(queue, runtime)` is idempotent per queue instance
+(`WeakMap`), so calling `boot()` again does not double-register.
+
+Workers use the existing infrastructure. Do not start custom workers in auth:
+
+```ts
+// HTTP process: no worker required, handlers are registered for in-process workers
+// if QueueServiceProvider.worker.enabled is used.
+
+// Separate worker process:
+// VEPR_CLI=1 bun vepr queue:work
+// or use the DatabaseJobQueue / Redis job queue configured in the application.
+```
+
+Run `bun run build:packages` and let the application start its normal
+`QueueServiceProvider` (or `vepr queue:work`). The auth provider only registers
+handlers; it never polls or schedules workers itself.
+
+### Configuration
+
+All settings are optional. Defaults enable background notifications, outbox and
+hourly maintenance:
+
+```ts
+withAuth({
+  background: {
+    enabled: true, // false disables outbox/job handlers/maintenance and keeps direct notifications
+    outbox: {
+      batchSize: 50,
+      lockTimeoutMs: 60_000,
+      retryDelayMs: 5_000,
+      maxRetryDelayMs: 60_000,
+    },
+    jobs: {
+      notification: { maxRetries: 3, backoffMs: 30_000, delayMs: 0 },
+      maintenance: { maxRetries: 1, backoffMs: 60_000, delayMs: 0 },
+      outboxDispatch: { maxRetries: 1, backoffMs: 60_000, delayMs: 0 },
+    },
+    maintenance: {
+      enabled: true,
+      intervalMs: 3_600_000,
+      sessionsCleanup: true,
+      tokensCleanup: true,
+      lockTimeoutMs: 300_000,
+      notificationRetentionDays: 7,
+    },
+  },
+  notifications: {
+    enabled: true,
+    securityAlerts: true,
+    newLoginAlerts: true,
+    loginAlertWindowSeconds: 900,
+    suspiciousLoginWindowSeconds: 900,
+    locale: "en",
+    retentionDays: 7,
+    // Override the subject/text/html for any notification kind:
+    // templates: { password_changed: () => ({ subject: "...", text: "..." }) },
+  },
+});
+```
+
+The `maxRetries`, `backoffMs` and `delayMs` values are passed to the JobQueue's
+`enqueue()` options. `@vepr/core` does not expose job concurrency controls, so no
+concurrency configuration is added. `background.enabled: false` is the supported
+opt-out: existing synchronous `AuthNotificationService` behavior is used.
+
+### Notifications
+
+`DefaultAuthNotificationService` keeps its existing public methods
+(`sendVerificationEmail`, `sendPasswordReset`, `sendRecoveryCode`, `send2FACode`).
+When the provider wires the queue port, these methods enqueue a notification and
+return without waiting for the mailer. Direct construction (for example in tests)
+without a queue keeps the old synchronous delivery and event publishing.
+
+`AuthNotificationEventSubscriber` listens to existing auth domain events on the
+core Event Bus and queues notifications:
+
+| Domain event | Notification kind | Notes |
+| --- | --- | --- |
+| `system:auth:user-created` | `account_registered` | Deduplicated per user. |
+| `system:auth:login` | `new_login` | Deduplicated per user and `loginAlertWindowSeconds`. |
+| `system:auth:suspicious-login` | `suspicious_login` | Existing users only; deduplicated per window. |
+| `system:auth:password-changed` | `password_changed` | Disabled by `securityAlerts: false`. |
+| `system:auth:email-changed` | `email_changed` | Disabled by `securityAlerts: false`. |
+| `system:auth:email-verified` | `email_verified` | Deduplicated per user and email. |
+| `system:auth:identity-linked` | `identity_linked` | OAuth/custom identities only. |
+| `system:auth:identity-unlinked` | `identity_unlinked` | OAuth/custom identities only. |
+| `system:auth:session-revoked` | `session_revoked` | Scopes: `single`, `all`, `others`. |
+
+Invalid login attempts do not emit `suspicious-login` by themselves; callers emit that
+event only after applying their own abuse checks. The subscriber adds dedupe windows
+(`dedupe_key` unique in `auth_notifications`). Notification delivery failures are
+retryable; invalid job payloads end without retry (logged, not dead-lettered).
+
+Custom notification service implementations can keep the old interface
+(`sendVerificationEmail`, `sendPasswordReset`, `sendRecoveryCode`, optional
+`send2FACode`) or implement `deliverNotification` for full control and
+`enqueueNotification` if they want to drive the queue.
+
+### Maintenance and scheduling
+
+`AuthMaintenanceService` implements cleanup; `AuthMaintenanceScheduler` claims a
+single schedule slot in `auth_maintenance_state` and records a delayed
+`auth.maintenance.run` job through the outbox. This provides multi-instance safety
+without adding a scheduler to `@vepr/core`. `boot()` recovers pending outbox rows and
+starts/continues the schedule. Locks expire after `lockTimeoutMs`, so a crashed
+worker does not block maintenance forever. Manual cleanup jobs can be enqueued at
+any time and use their own task locks.
+
+### Reliability, retry and idempotency
+
+- Delivery guarantees are at-least-once, not exactly-once.
+- Outbox rows are unique by `dedupe_key`; dispatch claims rows with `claimed_until`
+  and marks `dispatched_at` only after `queue.enqueue()` succeeds. Failed rows back
+  off and remain available for the maintenance/outbox job.
+- Notification rows are unique by `dedupe_key`, claimed atomically, and marked
+  `sent` only after delivery. A duplicate job for a sent notification is a no-op.
+- A retry never creates a new verification/reset token: the encrypted notification
+  row contains the already-created code; retrying only retries transport delivery.
+- Maintenance jobs are safe to retry; the schedule slot advances only after a
+  successful run, and `completeSlot()` updates exactly one matching row.
+
+### Extending with your own jobs (and future `@vepr/mfa`)
+
+Auth exposes the same JobQueue for other packages. Register your handlers in your
+owner provider and enqueue through `JOB_QUEUE`; do not add MFA logic to auth:
+
+```ts
+import { JOB_QUEUE, type IJobQueue } from "@vepr/core";
+import { AUTH_JOBS, AUTH_OUTBOX_SERVICE, type AuthOutboxService } from "@vepr/auth";
+
+// In a future @vepr/mfa provider:
+queue.registerHandler("mfa.challenge.cleanup", async (payload) => {
+  // MFA-owned cleanup logic
+});
+
+// Or use auth's transactional outbox pattern for reliable dispatch:
+const outbox = await container.resolve<AuthOutboxService>(AUTH_OUTBOX_SERVICE);
+await outbox.enqueue("mfa.security-alert.process", { alertId }, { maxRetries: 3 });
+```
+
+Jobs owned by another package use their own namespace and must not depend on auth
+internals. `@vepr/mfa` should depend on `@vepr/auth` (or share only `@vepr/core`
+tokens) without introducing a circular import.
+
+## Public API overview
+
+- **Services and tokens**: `AuthService`, `UserService`, `SessionService`,
+  `SessionManager`, `PasswordResetService`, `EmailVerificationService`,
+  `IdentityManager`, `IDENTITY_MANAGER`, `IDENTITY_REPOSITORY`,
+  `OAUTH_STATE_REPOSITORY`.
+- **Strategies**: `CredentialsStrategy`, `OAuthStrategy`,
+  `AuthStrategyRegistry`, `authStrategyRegistry`, `getAuthStrategyRegistry`,
+  `registerAuthStrategy`, `unregisterAuthStrategy`, `clearAuthStrategies`,
+  `resolveAuthConfig`, `resolveOAuthProvider`, `verifyIdToken`,
+  `BUILTIN_OAUTH_PROVIDERS`.
+- **OAuth facades**: `beginOAuthLogin`, `handleOAuthCallback`,
+  `linkOAuthIdentity`, `unlinkOAuthIdentity`.
+- **Flows**: `registerAuthFlowExtension`, `unregisterAuthFlowExtension`,
+  `defineAuthFlowExtension`, `listAuthFlowExtensions`,
+  `clearAuthFlowExtensions`, `runAuthFlow`.
+- **Extension System**: `registerIdentityAugmenter`,
+  `registerSessionAugmenter`, `registerAuthValidator`,
+  `registerPasswordResetValidator`,
+  `registerEmailVerificationValidator`, `registerSecurityRequirement`,
+  `checkSecurity`, `performFullUserAugmentation`, `augmentSession`.
+- **Crypto/notifications**: `BcryptPasswordHasher`, `AesSecretCipher`,
+  `OsloTokenGenerator`, `hashPassword`, `verifyPasswordHash`,
+  `verifyPasswordStrength`, `DefaultAuthNotificationService`.
+- **Events**: unchanged (`system:auth:login`, `system:auth:session-created`,
+  `system:auth:signup`, `system:auth:register`, `system:auth:user-created`,
+  `system:auth:signed-out`, password reset/verification/2FA events).
+
+See `packages/auth/ARCHITECTURE.md` for the full audit and design record.

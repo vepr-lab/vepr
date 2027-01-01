@@ -8,6 +8,7 @@ import {
   TOKEN_GENERATOR,
 } from "../crypto/contracts.js";
 import type { User } from "../entities.js";
+import type { IdentityManager } from "../identity/identity.manager.js";
 import {
   AUTH_NOTIFICATION_SERVICE,
   type IAuthNotificationService,
@@ -18,11 +19,12 @@ import { type IUserRepository, USER_REPOSITORY } from "./user.repository.js";
 export class UserService {
   constructor(
     @Inject(USER_REPOSITORY) private readonly users: IUserRepository,
-    @Inject(PASSWORD_HASHER) private readonly hasher: IPasswordHasher,
-    @Inject(TOKEN_GENERATOR) private readonly tokens: ITokenGenerator,
-    @Inject(SECRET_CIPHER) private readonly cipher: ISecretCipher,
+    @Inject(PASSWORD_HASHER) private readonly hasher?: IPasswordHasher,
+    @Inject(TOKEN_GENERATOR) private readonly tokens?: ITokenGenerator,
+    @Inject(SECRET_CIPHER) private readonly cipher?: ISecretCipher,
     @Inject(AUTH_NOTIFICATION_SERVICE)
     private readonly notifier?: IAuthNotificationService,
+    private readonly identities?: IdentityManager,
   ) {}
 
   /**
@@ -43,23 +45,58 @@ export class UserService {
     return await this.users.isEmailAvailable(email);
   }
 
+  private requireHasher(): IPasswordHasher {
+    if (!this.hasher) {
+      throw AppError.BadRequest(
+        "Password hashing is not configured for this application",
+      );
+    }
+    return this.hasher;
+  }
+
+  private requireTokens(): ITokenGenerator {
+    if (!this.tokens) {
+      throw new Error("[vepr:auth] Token generator is not configured");
+    }
+    return this.tokens;
+  }
+
+  private requireCipher(): ISecretCipher {
+    if (!this.cipher) {
+      throw new Error("[vepr:auth] Secret cipher is not configured");
+    }
+    return this.cipher;
+  }
+
   /**
-   * Creates a new user with an initial recovery code and default 'user' role.
+   * Creates a new user with an initial recovery code and credentials identity.
    */
   public async createUser(
     email: string,
     username: string,
     password: string,
   ): Promise<User> {
-    const passwordHash = await this.hasher.hash(password);
-    const recoveryCode = this.tokens.generateRecoveryCode();
+    const passwordHash = await this.requireHasher().hash(password);
+    const recoveryCode = this.requireTokens().generateRecoveryCode();
+    const normalizedEmail = email.toLowerCase().trim();
 
     const user = await this.users.create({
-      email,
+      email: normalizedEmail,
       name: username,
       password: passwordHash,
-      recoveryCode: this.cipher.encrypt(recoveryCode),
+      recoveryCode: this.requireCipher().encrypt(recoveryCode),
     });
+
+    if (this.identities) {
+      await this.identities.createIdentity({
+        userId: user.id,
+        strategyId: "credentials",
+        providerId: null,
+        providerUserId: normalizedEmail,
+        secret: passwordHash,
+        metadata: { email: normalizedEmail },
+      });
+    }
 
     await eventBus.publish("system:auth:user-created", {
       userId: user.id,
@@ -81,21 +118,22 @@ export class UserService {
   }
 
   /**
-   * Creates a new user from an OAuth provider.
+   * Creates a new passwordless user from an OAuth provider.
+   * The OAuth identity is linked separately by the OAuth strategy.
    */
   public async createOAuthUser(
     email: string,
     name: string,
     image?: string,
   ): Promise<User> {
-    const recoveryCode = this.tokens.generateRecoveryCode();
+    const recoveryCode = this.requireTokens().generateRecoveryCode();
 
     const user = await this.users.create({
-      email,
+      email: email.toLowerCase().trim(),
       name,
       image,
       emailVerifiedAt: new Date(),
-      recoveryCode: this.cipher.encrypt(recoveryCode),
+      recoveryCode: this.requireCipher().encrypt(recoveryCode),
     });
 
     await eventBus.publish("system:auth:user-created", {
@@ -123,7 +161,7 @@ export class UserService {
       throw AppError.BadRequest("Recovery code not found for user");
     }
 
-    return this.cipher.decryptToString(stored);
+    return this.requireCipher().decryptToString(stored);
   }
 
   /**
@@ -135,8 +173,11 @@ export class UserService {
       throw AppError.BadRequest("User not found");
     }
 
-    const recoveryCode = this.tokens.generateRecoveryCode();
-    await this.users.setRecoveryCode(userId, this.cipher.encrypt(recoveryCode));
+    const recoveryCode = this.requireTokens().generateRecoveryCode();
+    await this.users.setRecoveryCode(
+      userId,
+      this.requireCipher().encrypt(recoveryCode),
+    );
 
     try {
       if (this.notifier) {
@@ -153,14 +194,46 @@ export class UserService {
   }
 
   /**
-   * Updates the user's password.
+   * Updates the user's password. The credentials identity is the
+   * authoritative hash store; `users.password` is kept as a legacy shadow.
    */
   public async updateUserPassword(
     userId: string,
     password: string,
   ): Promise<void> {
-    const passwordHash = await this.hasher.hash(password);
+    const passwordHash = await this.requireHasher().hash(password);
+    const existingUser = await this.users.findById(userId);
     await this.users.update(userId, { password: passwordHash });
+
+    if (this.identities) {
+      const user = existingUser;
+      if (user) {
+        const identity = await this.identities.findIdentity(
+          "credentials",
+          user.email.toLowerCase().trim(),
+          null,
+        );
+        if (identity) {
+          await this.identities.updateSecret(identity.id, passwordHash);
+        } else {
+          await this.identities.createIdentity({
+            userId,
+            strategyId: "credentials",
+            providerId: null,
+            providerUserId: user.email.toLowerCase().trim(),
+            secret: passwordHash,
+            metadata: { email: user.email.toLowerCase().trim() },
+          });
+        }
+      }
+    }
+
+    if (existingUser) {
+      await eventBus.publish("system:auth:password-changed", {
+        userId,
+        email: existingUser.email,
+      });
+    }
   }
 
   /**
@@ -188,6 +261,10 @@ export class UserService {
       email,
       emailVerifiedAt: new Date(),
     });
+    await eventBus.publish("system:auth:email-changed", {
+      userId,
+      email,
+    });
   }
 
   /**
@@ -197,13 +274,39 @@ export class UserService {
     userId: string,
     email: string,
   ): Promise<boolean> {
-    return await this.users.setEmailVerifiedIfEmailMatches(userId, email);
+    const verified = await this.users.setEmailVerifiedIfEmailMatches(
+      userId,
+      email,
+    );
+    if (verified) {
+      await eventBus.publish("system:auth:email-verified", {
+        userId,
+        email,
+      });
+    }
+    return verified;
   }
 
   /**
-   * Returns the user's password hash.
+   * Returns the user's password hash from the credentials identity,
+   * with a fallback to the legacy `users.password` column.
    */
   public async getUserPasswordHash(userId: string): Promise<string | null> {
+    if (this.identities) {
+      const user = await this.users.findById(userId);
+      if (!user) {
+        throw AppError.BadRequest("User not found");
+      }
+      const identity = await this.identities.findIdentity(
+        "credentials",
+        user.email.toLowerCase().trim(),
+        null,
+      );
+      if (identity?.secret) {
+        return identity.secret;
+      }
+    }
+
     const hash = await this.users.findPasswordHash(userId);
     if (hash === undefined) {
       throw AppError.BadRequest("User not found");
@@ -217,5 +320,16 @@ export class UserService {
    */
   public async getUserFromEmail(email: string): Promise<User | null> {
     return await this.users.findByEmail(email);
+  }
+
+  /**
+   * Persists the credentials hash on an existing identity.
+   */
+  public async setCredentialSecret(
+    identityId: string,
+    secret: string,
+  ): Promise<void> {
+    if (!this.identities) return;
+    await this.identities.updateSecret(identityId, secret);
   }
 }

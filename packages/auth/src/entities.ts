@@ -140,6 +140,124 @@ export const DEFAULT_AUTH_ROUTES: AuthRoutesConfig = {
   afterLogout: "/signin",
 };
 
+/**
+ * Account-level user representation. It does not require a password,
+ * an OAuth provider id, or any specific authentication strategy.
+ */
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null;
+  emailVerifiedAt?: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date | null;
+  [key: string]: any;
+}
+
+export interface CredentialsStrategyConfig {
+  enabled?: boolean;
+  registration?: boolean;
+  passwordReset?: boolean;
+  emailVerification?: boolean;
+}
+
+export interface OAuthProviderConfig {
+  enabled?: boolean;
+  clientId: string;
+  clientSecret: string;
+  redirectUri?: string;
+  scopes?: string[];
+  issuer?: string;
+  authorizationEndpoint?: string;
+  tokenEndpoint?: string;
+  userInfoEndpoint?: string;
+  jwksUri?: string;
+  /** Override OIDC detection for custom providers. */
+  oidc?: boolean;
+  /** Extra query parameters added to the authorization URL. */
+  authorizationParams?: Record<string, string>;
+  /** Optional custom profile mapping. */
+  mapProfile?: (profile: Record<string, any>) =>
+    | Promise<{
+        providerUserId: string;
+        email?: string | null;
+        name?: string | null;
+        image?: string | null;
+        emailVerified?: boolean;
+      }>
+    | {
+        providerUserId: string;
+        email?: string | null;
+        name?: string | null;
+        image?: string | null;
+        emailVerified?: boolean;
+      };
+}
+
+export interface OAuthStrategyConfig {
+  enabled?: boolean;
+  providers?: Record<string, OAuthProviderConfig>;
+  /** Injectable fetch implementation (defaults to global fetch). */
+  fetch?: typeof fetch;
+}
+
+export interface AuthStrategiesConfig {
+  credentials?: CredentialsStrategyConfig;
+  oauth?: OAuthStrategyConfig;
+  [strategyId: string]: Record<string, any> | undefined;
+}
+
+export interface AuthJobRetryConfig {
+  maxRetries?: number;
+  backoffMs?: number;
+  delayMs?: number;
+}
+
+export interface AuthBackgroundConfig {
+  /** Enables background dispatch, outbox and job handlers (default: true). */
+  enabled?: boolean;
+  outbox?: {
+    batchSize?: number;
+    lockTimeoutMs?: number;
+    retryDelayMs?: number;
+    maxRetryDelayMs?: number;
+  };
+  jobs?: {
+    notification?: AuthJobRetryConfig;
+    maintenance?: AuthJobRetryConfig;
+    outboxDispatch?: AuthJobRetryConfig;
+  };
+  maintenance?: {
+    enabled?: boolean;
+    intervalMs?: number;
+    sessionsCleanup?: boolean;
+    tokensCleanup?: boolean;
+    lockTimeoutMs?: number;
+    notificationRetentionDays?: number;
+  };
+}
+
+export interface AuthNotificationTemplateConfig {
+  subject: string;
+  text?: string;
+  html?: string;
+}
+
+export interface AuthNotificationsConfig {
+  enabled?: boolean;
+  securityAlerts?: boolean;
+  newLoginAlerts?: boolean;
+  loginAlertWindowSeconds?: number;
+  suspiciousLoginWindowSeconds?: number;
+  locale?: string;
+  retentionDays?: number;
+  templates?: Record<
+    string,
+    (data: Record<string, any>) => AuthNotificationTemplateConfig
+  >;
+}
+
 export interface AuthConfig {
   routes?: Partial<AuthRoutesConfig>;
   /**
@@ -147,6 +265,16 @@ export interface AuthConfig {
    * Defaults to `true` when database connection is initialized.
    */
   autoMigrate?: boolean;
+  /** Shared session configuration. */
+  sessions?: {
+    enabled?: boolean;
+  };
+  /** Strategy configuration. Only enabled strategies are initialized. */
+  strategies?: AuthStrategiesConfig;
+  /** Background processing through the @vepr/core JobQueue. */
+  background?: AuthBackgroundConfig;
+  /** Notification delivery and security alert configuration. */
+  notifications?: AuthNotificationsConfig;
 }
 
 export type AuthEventPayloads = {
@@ -252,5 +380,51 @@ export type AuthEventPayloads = {
   "system:auth:2fa-code:requested": {
     email: string;
     code: string;
+  };
+
+  /** Emitted after a password is changed through a credentials flow. */
+  "system:auth:password-changed": {
+    userId: string;
+    email: string;
+  };
+
+  /** Emitted after a user email address changes. */
+  "system:auth:email-changed": {
+    userId: string;
+    email: string;
+  };
+
+  /** Emitted when a login is blocked or looks suspicious. */
+  "system:auth:suspicious-login": {
+    email: string;
+    reason: string;
+  };
+
+  /** Emitted when an authentication identity is linked to a user. */
+  "system:auth:identity-linked": {
+    userId: string;
+    strategyId: string;
+    providerId: string | null;
+    identityId: string;
+  };
+
+  /** Emitted when an authentication identity is unlinked from a user. */
+  "system:auth:identity-unlinked": {
+    userId: string;
+    strategyId: string;
+    providerId: string | null;
+    identityId: string;
+  };
+
+  /** Emitted when user sessions are revoked. */
+  "system:auth:session-revoked": {
+    userId: string;
+    scope: string;
+  };
+
+  /** Emitted after a notification is successfully delivered. */
+  "system:auth:notification-delivered": {
+    kind: string;
+    recipient: string;
   };
 };

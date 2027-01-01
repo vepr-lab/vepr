@@ -1,6 +1,6 @@
 {
   "name": "@vepr/queue-database",
-  "version": "0.0.2-alpha.0",
+  "version": "0.1.0-alpha.0",
   "description": "SQL database driver for @vepr/core background job queue",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -11,6 +11,9 @@
   },
   "type": "module",
   "license": "MIT",
+  "sideEffects": [
+    "./dist/composition.js"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -37,7 +40,7 @@
     "@vepr/core": "0.1.0-alpha.0"
   },
   "peerDependencies": {
-    "@vepr/orm": "^0.0.2-alpha.0"
+    "@vepr/orm": "0.1.0-alpha.0"
   },
   "peerDependenciesMeta": {
     "@vepr/orm": {
@@ -46,7 +49,7 @@
   },
   "devDependencies": {
     "@types/node": "^24",
-    "@vepr/orm": "0.0.2-alpha.0",
+    "@vepr/orm": "0.1.0-alpha.0",
     "knex": "^3.3.0",
     "rimraf": "^6.1.3",
     "typescript": "6.0.3",

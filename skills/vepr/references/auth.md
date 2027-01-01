@@ -1,6 +1,6 @@
 # Vepr Auth Guide (`@vepr/auth`)
 
-`@vepr/auth` provides user accounts, bcrypt password hashing, AES-GCM encrypted secrets, hashed session tokens, email verification, password reset flows, and modular extensibility hooks (`checkSecurity`, augmenters, validators).
+`@vepr/auth` provides user accounts, bcrypt password hashing, AES-GCM encrypted secrets, hashed session tokens, email verification, password reset flows, OAuth strategies, background-job notifications, and modular extensibility hooks (`checkSecurity`, augmenters, validators).
 
 ---
 
@@ -82,7 +82,7 @@ Additional session helpers: `validateSessionToken`, `invalidateSession`, `invali
 
 ## 4. Extensibility, Augmentations & `checkSecurity`
 
-- **Augmentations:** `registerIdentityAugmenter(id, augmenter)`, `registerSessionAugmenter(id, augmenter)`, `registerPasswordResetSessionAugmenter(id, augmenter)`, `performFullUserAugmentation(user)`.
+- **Augmentations:** `registerIdentityAugmenter(id, augmenter)`, `registerSessionAugmenter(id, augmenter)`, `performFullUserAugmentation(user)`.
 - **Security gates:** `registerSecurityRequirement(id, (session, user, path) => ...)` and `checkSecurity(session, user, fallbackRedirect?, path?)`:
 
 ```ts

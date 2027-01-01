@@ -3,6 +3,7 @@
   "version": "0.1.0-alpha.0",
   "author": "Damian Miller",
   "type": "module",
+  "sideEffects": false,
   "description": "Initializer for Vepr Framework applications",
   "license": "MIT",
   "bugs": "https://github.com/vepr-lab/vepr/issues",

@@ -176,6 +176,43 @@ All underlying use cases are exported directly for custom composition:
 - `isRbacContextBound(): boolean`
 - `rbacContext(): RbacContext` (throws if `RbacServiceProvider` has not booted)
 
+## New authorization engine (v2)
+
+The v2 engine adds subject-based authorization with multi-tenancy, role hierarchy, subject inheritance, direct allow/deny grants, and an extensible policy engine.
+
+### Subjects
+
+```ts
+import { subject } from "@vepr/rbac";
+const u = subject("user-1", "user");
+```
+
+### Authorization checks
+
+```ts
+import { RbacService } from "@vepr/rbac";
+const allowed = await service.can(u, "posts:read", { tenantId: "t1" });
+const decision = await service.explain(u, "posts:read", { tenantId: "t1" });
+await service.authorize(u, "posts:read", { tenantId: "t1" }); // throws if denied
+```
+
+### Role hierarchy
+
+```ts
+await service.hierarchy.addEdge(parentRoleId, childRoleId); // child inherits parent
+```
+
+### Policies
+
+```ts
+import { registerPolicy } from "@vepr/rbac";
+registerPolicy({ id: "p", priority: 10, evaluate: async (ctx) => ({ effect: "deny" }) });
+```
+
+### Cache
+
+The engine supports an optional cache provider (wired automatically by the provider when available in the container) with versioned, tenant/scope/subject-isolated keys.
+
 ## Practical usage examples
 
 ### Creating roles, assigning permissions, and checking access

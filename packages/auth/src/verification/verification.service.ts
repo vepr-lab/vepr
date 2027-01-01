@@ -1,4 +1,5 @@
 import {
+  AppError,
   COOKIE_STORE,
   type ICookieStore,
   Inject,
@@ -6,6 +7,7 @@ import {
 } from "@vepr/core";
 import { type ITokenGenerator, TOKEN_GENERATOR } from "../crypto/contracts.js";
 import { getAuthRoutes } from "../extensibility/context.js";
+import { runAuthFlow } from "../extensibility/flows.js";
 import { registerSecurityRequirement } from "../extensibility/logic.js";
 import {
   AUTH_NOTIFICATION_SERVICE,
@@ -30,7 +32,14 @@ export class EmailVerificationService {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(AUTH_NOTIFICATION_SERVICE)
     private readonly notifier?: IAuthNotificationService,
+    private readonly options: { enabled?: boolean } = {},
   ) {}
+
+  private assertEnabled(): void {
+    if (this.options.enabled === false) {
+      throw AppError.Forbidden("Email verification is disabled");
+    }
+  }
 
   /**
    * Register Email Verification as a Core Security Requirement.
@@ -65,14 +74,32 @@ export class EmailVerificationService {
     userId: string,
     email: string,
   ): Promise<EmailVerificationRequestType> {
+    this.assertEnabled();
+
+    await runAuthFlow("credentials.email-verification", "before", {
+      flow: "credentials.email-verification",
+      strategyId: "credentials",
+      userId,
+      email,
+    });
+
     await this.deleteUserEmailVerificationRequest(userId);
 
-    return await this.verifications.create({
+    const request = await this.verifications.create({
       userId,
       code: this.tokens.generateOtp(),
       email,
       expiresAt: new Date(Date.now() + 15 * 60_000),
     });
+
+    await runAuthFlow("credentials.email-verification", "after", {
+      flow: "credentials.email-verification",
+      strategyId: "credentials",
+      userId,
+      email,
+    });
+
+    return request;
   }
 
   /**
@@ -86,6 +113,7 @@ export class EmailVerificationService {
    * Sends a verification email with the OTP code.
    */
   async sendVerificationEmail(email: string, code: string): Promise<void> {
+    this.assertEnabled();
     if (this.notifier) {
       await this.notifier.sendVerificationEmail(email, code);
     }

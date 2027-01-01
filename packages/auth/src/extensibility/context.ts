@@ -9,6 +9,9 @@ export interface AuthContext {
   auth: any;
   passwordHasher?: IPasswordHasher;
   routes?: AuthRoutesConfig;
+  identities?: any;
+  strategies?: any;
+  config?: any;
 }
 
 const globalForAuthContext = globalThis as unknown as {

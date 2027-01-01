@@ -5,6 +5,8 @@ import {
   Inject,
   Injectable,
 } from "@vepr/core";
+import type { AuthOutboxService } from "./background/outbox.service.js";
+import { withAuthTransaction } from "./background/transaction.js";
 import { type IPasswordHasher, PASSWORD_HASHER } from "./crypto/contracts.js";
 import type {
   AuthResponse,
@@ -12,14 +14,26 @@ import type {
   RegisterInput,
   SessionFlags,
 } from "./entities.js";
+import { runAuthFlow } from "./extensibility/flows.js";
 import {
   authValidators,
   performFullUserAugmentation,
 } from "./extensibility/logic.js";
+import type { IdentityManager } from "./identity/identity.manager.js";
 import { validateLoginInput, validateRegisterInput } from "./policies.js";
 import { SessionService } from "./sessions/session.service.js";
 import { UserService } from "./users/user.service.js";
 import { EmailVerificationService } from "./verification/verification.service.js";
+
+export interface AuthServiceOptions {
+  credentialsEnabled?: boolean;
+  registrationEnabled?: boolean;
+  emailVerificationEnabled?: boolean;
+  strategyId?: string;
+}
+
+const DUMMY_HASH =
+  "$2b$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuuabcdefghijk";
 
 @Injectable()
 export class AuthService {
@@ -28,14 +42,25 @@ export class AuthService {
     { count: number; expiresAt: number }
   >();
 
+  private readonly credentialsEnabled: boolean;
+  private readonly registrationEnabled: boolean;
+  private readonly emailVerificationEnabled: boolean;
+
   constructor(
     @Inject(UserService) private userService: UserService,
     @Inject(SessionService) private sessionService: SessionService,
     @Inject(EmailVerificationService)
-    private emailVerificationService: EmailVerificationService,
-    @Inject(PASSWORD_HASHER) private readonly hasher: IPasswordHasher,
+    private emailVerificationService?: EmailVerificationService,
+    @Inject(PASSWORD_HASHER) private readonly hasher?: IPasswordHasher,
     @Inject(CACHE_PROVIDER) private readonly cache?: ICacheProvider,
-  ) {}
+    options?: AuthServiceOptions,
+    private readonly identities?: IdentityManager,
+    private readonly outbox?: AuthOutboxService,
+  ) {
+    this.credentialsEnabled = options?.credentialsEnabled ?? true;
+    this.registrationEnabled = options?.registrationEnabled ?? true;
+    this.emailVerificationEnabled = options?.emailVerificationEnabled ?? true;
+  }
 
   private async isRateLimited(key: string): Promise<boolean> {
     if (this.cache) {
@@ -76,16 +101,37 @@ export class AuthService {
     this.failedAttempts.delete(key);
   }
 
+  private requireHasher(): IPasswordHasher {
+    if (!this.hasher) {
+      throw new Error(
+        "[vepr:auth] Password hasher is not configured. Enable the credentials strategy to use passwords.",
+      );
+    }
+    return this.hasher;
+  }
+
   /**
    * Sign In Logic
    */
   public async signIn(data: LoginInput): Promise<AuthResponse> {
+    if (!this.credentialsEnabled) {
+      return {
+        status: "ERROR",
+        message: "Credentials authentication is disabled",
+      };
+    }
     const validation = validateLoginInput(data);
     if (!validation.valid) {
       return { status: "ERROR", message: validation.message };
     }
     const { email, password } = data;
     const normalizedEmail = email.toLowerCase().trim();
+
+    await runAuthFlow("credentials.login", "before", {
+      flow: "credentials.login",
+      strategyId: "credentials",
+      email: normalizedEmail,
+    });
 
     // Check rate limits for email and IP
     const ip = await this.sessionService.getIPAddress();
@@ -102,20 +148,42 @@ export class AuthService {
       };
     }
 
-    const user = await this.userService.getUserFromEmail(normalizedEmail);
+    const hasher = this.requireHasher();
+
+    let user = await this.userService.getUserFromEmail(normalizedEmail);
+    let passwordHash: string | null = null;
+    let identityId: string | undefined;
+
+    if (this.identities) {
+      const identity = await this.identities.findIdentity(
+        "credentials",
+        normalizedEmail,
+        null,
+      );
+      if (identity) {
+        identityId = identity.id;
+        if (identity.secret) {
+          passwordHash = identity.secret;
+          if (!user) {
+            user = await this.userService.getUserById(identity.userId);
+          }
+        }
+      }
+    }
+
     if (!user) {
       // Prevent timing attacks by running a dummy hash verification
-      await this.hasher.verify(
-        "$2b$10$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuuabcdefghijk",
-        password,
-      );
+      await hasher.verify(DUMMY_HASH, password);
       await this.recordFailedAttempt(`login:email:${normalizedEmail}`);
       if (ip) await this.recordFailedAttempt(`login:ip:${ip}`);
       return { status: "ERROR", message: "Invalid email or password" };
     }
 
-    const passwordHash = await this.userService.getUserPasswordHash(user.id);
-    if (!passwordHash || !(await this.hasher.verify(passwordHash, password))) {
+    if (!passwordHash) {
+      passwordHash = await this.userService.getUserPasswordHash(user.id);
+    }
+
+    if (!passwordHash || !(await hasher.verify(passwordHash, password))) {
       await this.recordFailedAttempt(`login:email:${normalizedEmail}`);
       if (ip) await this.recordFailedAttempt(`login:ip:${ip}`);
       return { status: "ERROR", message: "Invalid email or password" };
@@ -127,7 +195,9 @@ export class AuthService {
 
     // Interception Layer
     for (const validator of authValidators) {
-      const interception = await validator(user.id);
+      const interception = await validator(user.id, {
+        strategyId: "credentials",
+      });
       if (interception) return interception;
     }
 
@@ -155,6 +225,16 @@ export class AuthService {
       user: fullUser,
     });
 
+    await runAuthFlow("credentials.login", "after", {
+      flow: "credentials.login",
+      strategyId: "credentials",
+      email: normalizedEmail,
+      userId: user.id,
+      identityId,
+      user: fullUser,
+      session,
+    });
+
     return {
       status: "SUCCESS",
       session: { ...session },
@@ -167,12 +247,30 @@ export class AuthService {
    * Sign Up Logic
    */
   public async signUp(data: RegisterInput): Promise<AuthResponse> {
+    if (!this.credentialsEnabled) {
+      return {
+        status: "ERROR",
+        message: "Credentials authentication is disabled",
+      };
+    }
+    if (!this.registrationEnabled) {
+      return {
+        status: "ERROR",
+        message: "Public registration is disabled",
+      };
+    }
     const validation = validateRegisterInput(data);
     if (!validation.valid) {
       return { status: "ERROR", message: validation.message };
     }
     const { email, password, username } = data;
     const normalizedEmail = email.toLowerCase().trim();
+
+    await runAuthFlow("credentials.register", "before", {
+      flow: "credentials.register",
+      strategyId: "credentials",
+      email: normalizedEmail,
+    });
 
     const existingUser =
       await this.userService.getUserFromEmail(normalizedEmail);
@@ -183,50 +281,79 @@ export class AuthService {
       };
     }
 
-    const user = await this.userService.createUser(
-      normalizedEmail,
-      username,
-      password,
-    );
-
-    const sessionFlags: SessionFlags = {};
     const sessionToken = await this.sessionService.generateSessionToken();
-    const session = await this.sessionService.createSession(
-      sessionToken,
-      user.id,
-      sessionFlags,
-    );
-    await this.sessionService.setSessionTokenCookie(
-      sessionToken,
-      session.expiresAt,
-    );
+    const sessionFlags: SessionFlags = {};
 
-    await this.emailVerificationService.createEmailVerificationRequest(
-      user.id,
-      user.email,
-    );
+    const tx = await withAuthTransaction(async () => {
+      const user = await this.userService.createUser(
+        normalizedEmail,
+        username,
+        password,
+      );
 
-    const fullUser = await performFullUserAugmentation(user);
+      const identity = this.identities
+        ? await this.identities.findIdentity(
+            "credentials",
+            normalizedEmail,
+            null,
+          )
+        : null;
 
-    await eventBus.publish("system:auth:signup", {
-      session,
-      user: fullUser,
+      const session = await this.sessionService.createSession(
+        sessionToken,
+        user.id,
+        sessionFlags,
+      );
+      await this.sessionService.setSessionTokenCookie(
+        sessionToken,
+        session.expiresAt,
+      );
+
+      if (this.emailVerificationEnabled && this.emailVerificationService) {
+        await this.emailVerificationService.createEmailVerificationRequest(
+          user.id,
+          user.email,
+        );
+      }
+
+      const fullUser = await performFullUserAugmentation(user);
+
+      await eventBus.publish("system:auth:signup", {
+        session,
+        user: fullUser,
+      });
+
+      await eventBus.publish("system:auth:register", {
+        session,
+        user: fullUser,
+      });
+
+      await eventBus.publish("system:auth:session-created", {
+        session,
+        user: fullUser,
+      });
+
+      await runAuthFlow("credentials.register", "after", {
+        flow: "credentials.register",
+        strategyId: "credentials",
+        email: normalizedEmail,
+        userId: user.id,
+        identityId: identity?.id,
+        user: fullUser,
+        session,
+      });
+
+      return { session, fullUser };
     });
 
-    await eventBus.publish("system:auth:register", {
-      session,
-      user: fullUser,
-    });
-
-    await eventBus.publish("system:auth:session-created", {
-      session,
-      user: fullUser,
-    });
+    if (tx.committed) {
+      await this.outbox?.flushIfNotInTransaction();
+    }
 
     return {
       status: "SUCCESS",
-      session: { ...session },
-      user: { ...fullUser },
+      session: { ...tx.value.session },
+      user: { ...tx.value.fullUser },
       token: sessionToken,
     };
   }

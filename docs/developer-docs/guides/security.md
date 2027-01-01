@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   ```
   Set the output as `ENCRYPTION_KEY` in your production secrets store. `@vepr/auth` rejects missing or weak keys rather than falling back to hardcoded defaults.
 - **Hashed session tokens & HTTP-only cookies**: Raw session tokens are transmitted exclusively in `HttpOnly`, `SameSite=Lax`, `Secure` (in production) cookies, while only the cryptographic hash of the token is persisted in the `sessions` table.
-- **Password hashing & RBAC**: User passwords are hashed with `bcrypt` in `@vepr/auth`, and fine-grained permissions can be enforced server-side with `@vepr/rbac`.
+- **Identities and password hashing**: Strategy-specific secrets, including `bcrypt` password hashes, live on `AuthIdentity` records (`auth_identities`), not on the global `users` profile. OAuth identities are linked explicitly and never auto-linked by email. Fine-grained permissions can be enforced server-side with `@vepr/rbac`.
 - **Server-only auth boundary**: `@vepr/auth` and `@vepr/rbac` keep cryptography and session internals strictly on the server; interact with them from Client Components via your application's Server Actions or API Route Handlers.
 
 ## Brute-force and abuse protection (`@vepr/core/rate-limit`)

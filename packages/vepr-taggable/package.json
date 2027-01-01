@@ -1,7 +1,7 @@
 {
   "name": "@vepr/taggable",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.0",
   "description": "Polymorphic tagging system for Vepr ORM",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -11,6 +11,7 @@
     "directory": "packages/vepr-taggable"
   },
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -38,8 +39,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/translatable": "0.0.1",
-    "@vepr/orm": "0.0.2-alpha.0"
+    "@vepr/translatable": "0.1.0-alpha.0",
+    "@vepr/orm": "0.1.0-alpha.0"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.4.0",

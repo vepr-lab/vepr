@@ -1,27 +1,22 @@
+export * from "./assignments/assignment.repository.js";
+export * from "./assignments/assignment.types.js";
+export * from "./audit/audit.types.js";
+export * from "./authorization/authorization.types.js";
+export * from "./context/index.js";
 export * from "./entities.js";
+export * from "./hierarchy/role-hierarchy.repository.js";
 export * from "./permissions/permission.repository.js";
+export * from "./permissions/permission.types.js";
+export * from "./policies/policy.types.js";
 export * from "./roles/role.repository.js";
+export * from "./roles/role.types.js";
+export * from "./subjects/subject.types.js";
 
-/**
- * Configuration options for {@link RbacServiceProvider}.
- */
 export interface RbacConfig {
-  /**
-   * Whether to automatically run RBAC database migrations during RbacServiceProvider.boot().
-   * Defaults to `true` when database connection is initialized.
-   */
   autoMigrate?: boolean;
-
-  /**
-   * Whether to automatically assign a default role when a new user is created
-   * via `@vepr/auth` (`system:auth:user-created` event).
-   * Defaults to `true`.
-   */
   assignDefaultRole?: boolean;
-
-  /**
-   * Name of the default role assigned to newly created users.
-   * Defaults to `"user"`.
-   */
   defaultRole?: string;
+  cache?: { enabled?: boolean; ttlSeconds?: number };
+  policies?: { timeoutMs?: number };
+  audit?: { enabled?: boolean };
 }
