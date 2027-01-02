@@ -227,7 +227,9 @@ export class MfaService {
     } catch {
       return null;
     }
-    if (!result?.verified) return null;
+    if (!result?.verified) {
+      return null;
+    }
     const info = result.registrationInfo;
     const id = randomBytes(16).toString("hex");
     await MfaFactor.create({
@@ -237,11 +239,14 @@ export class MfaService {
       type: "passkey",
       name: name ?? "Passkey",
       secretEncrypted: null,
-      credentialId: info?.credentialID ?? null,
-      publicKey: info?.credentialPublicKey
-        ? Buffer.from(info.credentialPublicKey).toString("base64")
-        : null,
-      counter: info?.counter ?? 0,
+      credentialId: info?.credential?.id ?? info?.credentialID ?? null,
+      publicKey:
+        (info?.credential?.publicKey ?? info?.credentialPublicKey)
+          ? Buffer.from(
+              info?.credential?.publicKey ?? info?.credentialPublicKey,
+            ).toString("base64")
+          : null,
+      counter: info?.credential?.counter ?? info?.counter ?? 0,
       transports: response?.response?.transports ?? null,
       aaguid: info?.aaguid ?? null,
       createdAt: new Date(),
@@ -262,6 +267,7 @@ export class MfaService {
   async beginPasskeyAuthentication(
     userId: string,
     sessionId: string,
+    operation: string = "passkey:authenticate",
   ): Promise<{ challengeId: string; options: any } | null> {
     const factors = await this.listFactors(userId);
     const passkeys = factors.filter((f) => f.driverId === "passkey");
@@ -277,7 +283,7 @@ export class MfaService {
     const ch = await this.challenges.create({
       userId,
       sessionId,
-      operation: "passkey:authenticate",
+      operation,
       driverId: "passkey",
       factorId: null,
       ttlSeconds: 300,

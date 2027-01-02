@@ -44,7 +44,7 @@ export class PasskeyDriver implements MfaDriver {
         type: "public-key",
       })),
       authenticatorSelection: {
-        userVerification: "preferred",
+        userVerification: "required",
         residentKey: "preferred",
       },
     });
@@ -65,7 +65,7 @@ export class PasskeyDriver implements MfaDriver {
     return generateAuthenticationOptions({
       rpID: this.rpId,
       allowCredentials,
-      userVerification: "preferred",
+      userVerification: "required",
     });
   }
 
