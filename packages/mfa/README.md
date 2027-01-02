@@ -57,7 +57,7 @@ const app = Application.configure()
     },
     recoveryCodes: { enabled: true, count: 10 },
     enrollment: { gracePeriod: 86400 },
-    verification: { defaultTtl: 300 },
+    verification: { defaultTtl: 300, ttlByOperation: { delete_article: 10 } },
     requireForOperations: ["admin:delete"],
   })
   .create();
@@ -78,7 +78,9 @@ cipher used to protect TOTP secrets at rest (see security notes).
 ## Step-up flow
 
 ```ts
-const mfa = await container.resolve(MfaServiceToken);
+import { MFA_SERVICE } from "@vepr/mfa";
+
+const mfa = await container.resolve(MFA_SERVICE);
 
 const result = await mfa.require({
   userId,
@@ -168,6 +170,7 @@ service.policyRegistry.register(myProvider);
 
 ## Migrations
 
-Migration `0001_create_mfa_tables` creates `mfa_factors`, `mfa_challenges`,
-`mfa_verifications`, and `mfa_recovery_codes`. Migrations run automatically
-when a database is connected and `autoMigrate` is not disabled.
+Migrations `0001_create_mfa_tables` and `0002_add_timestamps` create and update
+`mfa_factors`, `mfa_challenges`, `mfa_verifications`, and
+`mfa_recovery_codes`. Migrations run automatically when a database is
+connected and `autoMigrate` is not disabled.

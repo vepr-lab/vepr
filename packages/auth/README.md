@@ -8,12 +8,12 @@ extensions.
 
 `@vepr/auth` has two layers:
 
-1. **Authentication Engine** — shared infrastructure: `AuthUser`,
+1. **Authentication Engine** - shared infrastructure: `AuthUser`,
    `AuthIdentity`, `IdentityManager`, `SessionManager` (alias of
    `SessionService`), `AuthStrategyRegistry`, auth flow extensions, validators,
    identity/session augmenters, security requirements, events, errors and
    provider lifecycle.
-2. **Authentication Strategies** — concrete ways to authenticate:
+2. **Authentication Strategies** - concrete ways to authenticate:
    `CredentialsStrategy` (`id: "credentials"`) and `OAuthStrategy`
    (`id: "oauth"`). Applications can register custom strategies without
    changing the package.
@@ -335,7 +335,7 @@ string identifier.
   `defineAuthFlowExtension<"credentials.login">`; unknown flows receive
   `GenericAuthFlowContext`. Contexts include only safe fields such as `flow`,
   `strategyId`, `userId`, `email`, `providerId`, `identityId`, `session`,
-  `user`, `isNewUser`, `returnTo` — never passwords, OTP codes, tokens or
+  `user`, `isNewUser`, `returnTo` - never passwords, OTP codes, tokens or
   secrets.
 - Errors in `before` or `after` propagate and abort the operation.
 - `unregisterAuthFlowExtension(id)`, `listAuthFlowExtensions()`,
@@ -345,20 +345,20 @@ string identifier.
 
 The existing mechanisms keep their semantics:
 
-- `registerIdentityAugmenter` / `unregisterIdentityAugmenter` — extend user
+- `registerIdentityAugmenter` / `unregisterIdentityAugmenter` - extend user
   data (for example RBAC roles). Async, registration order, errors propagate.
-- `registerSessionAugmenter` / `unregisterSessionAugmenter` — extend session
+- `registerSessionAugmenter` / `unregisterSessionAugmenter` - extend session
   data independently of the strategy. Async, registration order.
-- `registerAuthValidator` / `unregisterAuthValidator` — run after successful
+- `registerAuthValidator` / `unregisterAuthValidator` - run after successful
   authentication before session creation; first returned `AuthResponse`
   intercepts the flow. Context now includes optional `{ strategyId }` for both
   credentials and OAuth.
 - `registerPasswordResetValidator` / `unregisterPasswordResetValidator` and
   `registerEmailVerificationValidator` /
-  `unregisterEmailVerificationValidator` — preserved for compatibility and
+  `unregisterEmailVerificationValidator` - preserved for compatibility and
   tied to the credentials scope.
 - `registerSecurityRequirement` / `unregisterSecurityRequirement`,
-  `checkSecurity` — unchanged semantics; requirements are not middleware and
+  `checkSecurity` - unchanged semantics; requirements are not middleware and
   run only where the application calls `checkSecurity`.
 
 ### Removed mechanism
@@ -759,5 +759,3 @@ tokens) without introducing a circular import.
 - **Events**: unchanged (`system:auth:login`, `system:auth:session-created`,
   `system:auth:signup`, `system:auth:register`, `system:auth:user-created`,
   `system:auth:signed-out`, password reset/verification/2FA events).
-
-See `packages/auth/ARCHITECTURE.md` for the full audit and design record.
