@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { loginAction } from "@/app/actions/auth";
-import {
-  AuthShell,
-  FormAlert,
-  INPUT_CLASS,
-  PRIMARY_BUTTON_CLASS,
-} from "@/components/AuthShell";
+import { AuthShell, FormAlert } from "@/components/AuthShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
   const [state, formAction, pending] = useActionState(loginAction, {});
@@ -37,35 +34,39 @@ export default function LoginPage() {
       {state.error ? <FormAlert variant="error" message={state.error} /> : null}
 
       <form action={formAction} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <label
+          htmlFor="email"
+          className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+        >
           <span>Email</span>
-          <input
+          <Input
+            id="email"
             name="email"
             type="email"
             required
             placeholder="you@example.com"
-            className={INPUT_CLASS}
+            autoComplete="email"
           />
         </label>
 
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <label
+          htmlFor="password"
+          className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+        >
           <span>Password</span>
-          <input
+          <Input
+            id="password"
             name="password"
             type="password"
             required
             placeholder="••••••••"
-            className={INPUT_CLASS}
+            autoComplete="current-password"
           />
         </label>
 
-        <button
-          type="submit"
-          disabled={pending}
-          className={PRIMARY_BUTTON_CLASS}
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Signing in..." : "Sign in"}
-        </button>
+        </Button>
       </form>
     </AuthShell>
   );

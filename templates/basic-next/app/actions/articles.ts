@@ -1,7 +1,8 @@
 "use server";
 
 import { checkSecurity, getCurrentSession } from "@vepr/auth";
-import { JOB_QUEUE, validateInput } from "@vepr/core";
+import { app, JOB_QUEUE, validateInput } from "@vepr/core";
+import { MFA_SERVICE } from "@vepr/mfa";
 import { revalidatePath } from "next/cache";
 import {
   AUTO_PUBLISH_DELAY_MS,
@@ -17,6 +18,7 @@ import { bootstrap } from "@/lib/vepr";
 export interface ArticleActionState {
   error?: string;
   success?: string;
+  challengeId?: string;
 }
 
 function slugify(title: string): string {
@@ -213,37 +215,85 @@ export async function togglePublishArticleAction(
   }
 }
 
-export async function deleteArticleAction(formData: FormData): Promise<void> {
-  await bootstrap();
-  const auth = await requireVerifiedUser();
-  if (!auth.user) {
-    return;
-  }
-  const user = auth.user;
+export async function deleteArticleAction(
+  _prevState: ArticleActionState,
+  formData: FormData,
+): Promise<ArticleActionState> {
+  try {
+    await bootstrap();
+    const auth = await requireVerifiedUser();
+    if (!auth.user) {
+      return { error: auth.error };
+    }
+    const user = auth.user;
 
-  const id = String(formData.get("id") ?? "").trim();
-  if (!id) {
-    return;
-  }
+    const id = String(formData.get("id") ?? "").trim();
+    if (!id) {
+      return { error: "Article ID is required." };
+    }
 
-  const article = await requireOwnedArticle(id, user.id);
-  if (!article) {
-    return;
-  }
+    const article = await requireOwnedArticle(id, user.id);
+    if (!article) {
+      return { error: "Article not found." };
+    }
 
-  const slug = (article as any).slug;
-  await article.delete();
+    const { session } = await getCurrentSession();
+    const sessionId = session?.id ?? "";
+    const mfa = await app(MFA_SERVICE);
+    const mfaResult = await mfa.require({
+      userId: user.id,
+      sessionId,
+      operation: "delete_article",
+    });
 
-  revalidatePath("/");
-  revalidatePath("/panel");
-  if (slug) {
-    revalidatePath(`/articles/${slug}`);
+    if (mfaResult.status === "verification_required") {
+      return {
+        error: "MFA verification required to delete this article.",
+        challengeId: mfaResult.challengeId,
+      };
+    }
+    if (
+      mfaResult.status === "enrollment_required" ||
+      mfaResult.status === "enrollment_grace"
+    ) {
+      return {
+        error: "Please enroll MFA before deleting articles.",
+      };
+    }
+
+    const slug = (article as any).slug;
+    await article.delete();
+
+    revalidatePath("/");
+    revalidatePath("/panel");
+    if (slug) {
+      revalidatePath(`/articles/${slug}`);
+    }
+
+    return { success: "Article deleted." };
+  } catch (err: any) {
+    return { error: err?.message || "Failed to delete article." };
   }
 }
 
 async function appContainerResolveQueue() {
   const { app } = await import("@/lib/vepr");
   return app.container.resolve(JOB_QUEUE);
+}
+
+export async function verifyMfaChallengeAction(
+  challengeId: string,
+  code: string,
+): Promise<ArticleActionState> {
+  try {
+    await bootstrap();
+    const mfa = await app(MFA_SERVICE);
+    const ok = await mfa.verifyChallenge(challengeId, code.trim());
+    if (!ok) return { error: "Invalid MFA code." };
+    return { success: "MFA verified." };
+  } catch (err: any) {
+    return { error: err?.message || "MFA verification failed." };
+  }
 }
 
 export async function schedulePublishArticleAction(

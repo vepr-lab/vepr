@@ -1,7 +1,7 @@
 "use server";
 
 import {
-  AuthService,
+  authContext,
   createEmailVerificationRequest,
   createPasswordResetSession,
   deleteEmailVerificationRequestCookie,
@@ -53,7 +53,7 @@ export async function loginAction(
       return { error: firstValidationError(validated.error) };
     }
 
-    const authService = await app(AuthService);
+    const authService = authContext().auth;
     const res = await authService.signIn(validated.data);
 
     if (res.status !== "SUCCESS") {
@@ -95,7 +95,7 @@ export async function registerAction(
       return { error: firstValidationError(validated.error) };
     }
 
-    const authService = await app(AuthService);
+    const authService = authContext().auth;
     const res = await authService.signUp({
       ...validated.data,
       terms: true,

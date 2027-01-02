@@ -7,7 +7,9 @@ import { logoutAction } from "@/app/actions/auth";
 import ArticleManager, {
   type SerializedArticle,
 } from "@/components/ArticleManager";
-import { SECONDARY_BUTTON_CLASS, TopBar } from "@/components/AuthShell";
+import { TopBar } from "@/components/AuthShell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Article } from "@/lib/models/Article";
 import { bootstrap } from "@/lib/vepr";
 
@@ -68,17 +70,14 @@ async function PanelContent() {
             </span>
             <Link
               href="/"
-              className={`${SECONDARY_BUTTON_CLASS} px-3.5 py-2 text-xs`}
+              className="inline-flex h-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border border-border bg-background px-2.5 text-[0.8rem] font-medium hover:bg-muted"
             >
               View blog
             </Link>
             <form action={logoutAction}>
-              <button
-                type="submit"
-                className={`${SECONDARY_BUTTON_CLASS} px-3.5 py-2 text-xs`}
-              >
+              <Button type="submit" variant="outline" size="sm">
                 Sign out
-              </button>
+              </Button>
             </form>
           </>
         }
@@ -91,9 +90,7 @@ async function PanelContent() {
               <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 sm:text-2xl">
                 Editorial Panel
               </h1>
-              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-400/20">
-                Verified
-              </span>
+              <Badge>Verified</Badge>
             </div>
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
               Signed in as{" "}

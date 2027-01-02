@@ -6,13 +6,9 @@ import {
   resendVerificationAction,
   verifyEmailAction,
 } from "@/app/actions/auth";
-import {
-  AuthShell,
-  FormAlert,
-  INPUT_CLASS,
-  PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
-} from "@/components/AuthShell";
+import { AuthShell, FormAlert } from "@/components/AuthShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default function VerifyEmailPage() {
   const [state, formAction, pending] = useActionState(verifyEmailAction, {});
@@ -43,34 +39,35 @@ export default function VerifyEmailPage() {
       ) : null}
 
       <form action={formAction} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <label
+          htmlFor="code"
+          className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+        >
           <span>Verification code</span>
-          <input
+          <Input
+            id="code"
             name="code"
             type="text"
             required
             placeholder="Check server console"
-            className={`${INPUT_CLASS} font-mono uppercase tracking-widest`}
+            className="font-mono uppercase tracking-widest"
           />
         </label>
 
-        <button
-          type="submit"
-          disabled={pending}
-          className={PRIMARY_BUTTON_CLASS}
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Verifying..." : "Verify email"}
-        </button>
+        </Button>
       </form>
 
       <form action={resendAction}>
-        <button
+        <Button
           type="submit"
+          variant="outline"
           disabled={resending}
-          className={`${SECONDARY_BUTTON_CLASS} w-full`}
+          className="w-full"
         >
           {resending ? "Sending..." : "Resend verification code"}
-        </button>
+        </Button>
       </form>
     </AuthShell>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   createArticleAction,
   deleteArticleAction,
@@ -9,12 +9,14 @@ import {
   togglePublishArticleAction,
   updateArticleAction,
 } from "@/app/actions/articles";
-import {
-  FormAlert,
-  INPUT_CLASS,
-  PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
-} from "@/components/AuthShell";
+import { FormAlert } from "@/components/AuthShell";
+import { useMfaDialog } from "@/components/MfaDialog";
+import { useMfaSetup } from "@/components/MfaSetupDialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 export interface SerializedArticle {
   id: string;
@@ -33,62 +35,118 @@ function ArticleFormFields({
 }) {
   return (
     <>
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label
+        htmlFor="title"
+        className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+      >
         <span>Title</span>
-        <input
+        <Input
+          id="title"
           name="title"
           type="text"
           required
           defaultValue={defaultValues?.title ?? ""}
           placeholder="Getting started with Vepr"
-          className={INPUT_CLASS}
         />
       </label>
 
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label
+        htmlFor="excerpt"
+        className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+      >
         <span>Excerpt (optional)</span>
-        <input
+        <Input
+          id="excerpt"
           name="excerpt"
           type="text"
           defaultValue={defaultValues?.excerpt ?? ""}
           placeholder="Short summary shown on the blog feed"
-          className={INPUT_CLASS}
         />
       </label>
 
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+      <label
+        htmlFor="content"
+        className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+      >
         <span>Content</span>
-        <textarea
+        <Textarea
+          id="content"
           name="content"
           rows={5}
           required
           defaultValue={defaultValues?.content ?? ""}
           placeholder="Write your article..."
-          className={INPUT_CLASS}
         />
       </label>
 
-      <label className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-        <input
+      <label
+        htmlFor="published"
+        className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"
+      >
+        <Checkbox
+          id="published"
           name="published"
-          type="checkbox"
           defaultChecked={defaultValues?.published ?? true}
-          className="size-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 dark:border-zinc-700"
         />
         <span>Published (visible on the public blog)</span>
       </label>
 
       {defaultValues === undefined ? (
-        <label className="inline-flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-          <input
-            name="autoPublish"
-            type="checkbox"
-            className="size-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900 dark:border-zinc-700"
-          />
+        <label
+          htmlFor="autoPublish"
+          className="inline-flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"
+        >
+          <Checkbox id="autoPublish" name="autoPublish" />
           <span>Auto-publish in 60s (when saved as draft)</span>
         </label>
       ) : null}
     </>
+  );
+}
+
+function DeleteArticleButton({ articleId }: { articleId: string }) {
+  const [state, action, pending] = useActionState(deleteArticleAction, {});
+  const { requestMfa } = useMfaDialog();
+  const { openSetup } = useMfaSetup();
+
+  useEffect(() => {
+    if (state.challengeId) {
+      requestMfa(state.challengeId).then((ok) => {
+        if (ok) {
+          const fd = new FormData();
+          fd.set("id", articleId);
+          action(fd);
+        }
+      });
+    }
+  }, [state.challengeId, requestMfa, articleId, action]);
+
+  useEffect(() => {
+    if (state.error?.toLowerCase().includes("enroll mfa")) {
+      openSetup();
+    }
+  }, [state.error, openSetup]);
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <form action={action}>
+        <input type="hidden" name="id" value={articleId} />
+        <Button
+          type="submit"
+          variant="destructive"
+          size="sm"
+          disabled={pending}
+        >
+          {pending ? "Deleting..." : "Delete"}
+        </Button>
+      </form>
+      {state.error && !state.challengeId ? (
+        <span className="text-xs text-red-600">{state.error}</span>
+      ) : null}
+      {state.success ? (
+        <span className="text-xs text-green-600">{state.success}</span>
+      ) : null}
+    </div>
   );
 }
 
@@ -104,15 +162,9 @@ function ArticleRow({ article }: { article: SerializedArticle }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={
-                article.published
-                  ? "inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-400/20"
-                  : "inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-400/20"
-              }
-            >
+            <Badge variant={article.published ? "default" : "secondary"}>
               {article.published ? "Published" : "Draft"}
-            </span>
+            </Badge>
             {article.createdAt ? (
               <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {article.createdAt}
@@ -137,45 +189,32 @@ function ArticleRow({ article }: { article: SerializedArticle }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setEditing((prev) => !prev)}
-            className={`${SECONDARY_BUTTON_CLASS} px-3 py-1.5 text-xs`}
           >
             {editing ? "Close" : "Edit"}
-          </button>
+          </Button>
 
           <form action={togglePublishArticleAction}>
             <input type="hidden" name="id" value={article.id} />
-            <button
-              type="submit"
-              className={`${SECONDARY_BUTTON_CLASS} px-3 py-1.5 text-xs`}
-            >
+            <Button type="submit" variant="outline" size="sm">
               {article.published ? "Unpublish" : "Publish"}
-            </button>
+            </Button>
           </form>
 
           {!article.published ? (
             <form action={schedulePublishArticleAction}>
               <input type="hidden" name="id" value={article.id} />
-              <button
-                type="submit"
-                className={`${SECONDARY_BUTTON_CLASS} px-3 py-1.5 text-xs`}
-              >
+              <Button type="submit" variant="outline" size="sm">
                 Publish in 60s
-              </button>
+              </Button>
             </form>
           ) : null}
 
-          <form action={deleteArticleAction}>
-            <input type="hidden" name="id" value={article.id} />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 transition hover:bg-red-50 dark:border-red-900/60 dark:bg-zinc-900 dark:text-red-400 dark:hover:bg-red-950/50"
-            >
-              Delete
-            </button>
-          </form>
+          <DeleteArticleButton articleId={article.id} />
         </div>
       </div>
 
@@ -196,13 +235,9 @@ function ArticleRow({ article }: { article: SerializedArticle }) {
             <input type="hidden" name="id" value={article.id} />
             <ArticleFormFields defaultValues={article} />
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={updating}
-                className={`${PRIMARY_BUTTON_CLASS} sm:w-auto`}
-              >
+              <Button type="submit" disabled={updating}>
                 {updating ? "Saving..." : "Save changes"}
-              </button>
+              </Button>
             </div>
           </form>
         </div>
@@ -251,13 +286,9 @@ export default function ArticleManager({
 
             <form action={createAction} className="mt-4 flex flex-col gap-4">
               <ArticleFormFields />
-              <button
-                type="submit"
-                disabled={creating}
-                className={`${PRIMARY_BUTTON_CLASS} w-full`}
-              >
+              <Button type="submit" disabled={creating} className="w-full">
                 {creating ? "Saving..." : "Create article"}
-              </button>
+              </Button>
             </form>
           </div>
         </div>

@@ -3,12 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { requestPasswordResetAction } from "@/app/actions/auth";
-import {
-  AuthShell,
-  FormAlert,
-  INPUT_CLASS,
-  PRIMARY_BUTTON_CLASS,
-} from "@/components/AuthShell";
+import { AuthShell, FormAlert } from "@/components/AuthShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export default function ForgotPasswordPage() {
   const [state, formAction, pending] = useActionState(
@@ -32,24 +29,23 @@ export default function ForgotPasswordPage() {
       {state.error ? <FormAlert variant="error" message={state.error} /> : null}
 
       <form action={formAction} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+        <label
+          htmlFor="email"
+          className="flex flex-col gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300"
+        >
           <span>Email</span>
-          <input
+          <Input
+            id="email"
             name="email"
             type="email"
             required
             placeholder="you@example.com"
-            className={INPUT_CLASS}
           />
         </label>
 
-        <button
-          type="submit"
-          disabled={pending}
-          className={PRIMARY_BUTTON_CLASS}
-        >
+        <Button type="submit" disabled={pending} className="w-full">
           {pending ? "Sending..." : "Send reset code"}
-        </button>
+        </Button>
       </form>
     </AuthShell>
   );
