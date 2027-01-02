@@ -1,6 +1,6 @@
 {
   "name": "@vepr/settings",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Application settings management, caching, and persistence for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -41,8 +41,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/orm": "0.1.0-alpha.0",
-    "@vepr/core": "0.1.0-alpha.0"
+    "@vepr/orm": "1.0.0-alpha.1",
+    "@vepr/core": "1.0.0-alpha.1"
   },
   "devDependencies": {
     "@types/node": "^24",

@@ -1,6 +1,6 @@
 {
   "name": "@vepr/orm",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Eloquent-like Active Record ORM powered by Knex with AsyncLocalStorage transactions",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -45,7 +45,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/core": "0.1.0-alpha.0",
+    "@vepr/core": "1.0.0-alpha.1",
     "knex": "^3.3.0"
   },
   "peerDependencies": {

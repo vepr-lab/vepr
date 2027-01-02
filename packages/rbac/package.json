@@ -1,6 +1,6 @@
 {
   "name": "@vepr/rbac",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Role-Based Access Control (RBAC) and permissions management for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -41,11 +41,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/orm": "0.1.0-alpha.0",
-    "@vepr/core": "0.1.0-alpha.0"
+    "@vepr/orm": "1.0.0-alpha.1",
+    "@vepr/core": "1.0.0-alpha.1"
   },
   "peerDependencies": {
-    "@vepr/auth": "0.1.0-alpha.0"
+    "@vepr/auth": "1.0.0-alpha.1"
   },
   "peerDependenciesMeta": {
     "@vepr/auth": {
@@ -54,7 +54,7 @@
   },
   "devDependencies": {
     "@types/node": "^24",
-    "@vepr/auth": "0.1.0-alpha.0",
+    "@vepr/auth": "1.0.0-alpha.1",
     "better-sqlite3": "^13.0.3",
     "knex": "^3.1.0",
     "rimraf": "^6.1.3",

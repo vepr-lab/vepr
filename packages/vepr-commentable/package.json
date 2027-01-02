@@ -39,10 +39,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/orm": "0.1.0-alpha.0"
+    "@vepr/orm": "1.0.0-alpha.1"
   },
   "peerDependencies": {
-    "@vepr/auth": "0.1.0-alpha.0"
+    "@vepr/auth": "1.0.0-alpha.1"
   },
   "peerDependenciesMeta": {
     "@vepr/auth": {

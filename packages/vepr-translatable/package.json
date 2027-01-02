@@ -35,7 +35,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/orm": "0.1.0-alpha.0"
+    "@vepr/orm": "1.0.0-alpha.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",
