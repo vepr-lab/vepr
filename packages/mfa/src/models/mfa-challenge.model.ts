@@ -11,6 +11,7 @@ export interface MfaChallengeAttributes {
   expiresAt: Date;
   consumedAt?: Date | null;
   createdAt?: Date;
+  updatedAt?: Date | null;
 }
 
 export class MfaChallenge extends Model<MfaChallengeAttributes> {
@@ -19,5 +20,6 @@ export class MfaChallenge extends Model<MfaChallengeAttributes> {
     expiresAt: "datetime",
     consumedAt: "datetime",
     createdAt: "datetime",
+    updatedAt: "datetime",
   };
 }

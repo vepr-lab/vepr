@@ -30,6 +30,7 @@ export async function up(_db: any, schema: Schema) {
     table.timestamp("expires_at").notNull();
     table.timestamp("consumed_at");
     table.timestamp("created_at").notNull().defaultNow();
+    table.timestamp("updated_at");
   });
   await schema.createTable("mfa_verifications", (table) => {
     table.text("id").primaryKey();
@@ -41,6 +42,8 @@ export async function up(_db: any, schema: Schema) {
     table.text("factor_id").notNull();
     table.timestamp("verified_at").notNull();
     table.timestamp("expires_at").notNull();
+    table.timestamp("created_at").notNull().defaultNow();
+    table.timestamp("updated_at");
   });
   await schema.createTable("mfa_recovery_codes", (table) => {
     table.text("id").primaryKey();
@@ -48,6 +51,7 @@ export async function up(_db: any, schema: Schema) {
     table.text("code_hash").notNull();
     table.timestamp("used_at");
     table.timestamp("created_at").notNull().defaultNow();
+    table.timestamp("updated_at");
   });
 }
 

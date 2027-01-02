@@ -354,7 +354,7 @@ export class MfaService {
         method: "passkey",
         driverId: "passkey",
         factorId: factor.id,
-        ttlSeconds: 300,
+        ttlSeconds: this.config?.verification?.defaultTtl ?? 300,
       });
     }
     try {
@@ -381,9 +381,9 @@ export class MfaService {
       operation: params.operation,
       factors,
     };
-    const policy = await this.policyEngine.resolve(context);
     // refresh providers list
     this.policyEngine = new MfaPolicyEngine(this.policyRegistry.list());
+    const policy = await this.policyEngine.resolve(context);
 
     if (!policy.required) {
       return { status: "not_required" };
@@ -515,7 +515,7 @@ export class MfaService {
       method: driverId,
       driverId,
       factorId,
-      ttlSeconds: 300,
+      ttlSeconds: this.config?.verification?.defaultTtl ?? 300,
     });
     try {
       eventBus.publish("system:mfa:verification-succeeded", {

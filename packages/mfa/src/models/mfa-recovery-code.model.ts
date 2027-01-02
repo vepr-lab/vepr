@@ -6,6 +6,7 @@ export interface MfaRecoveryCodeAttributes {
   codeHash: string;
   usedAt?: Date | null;
   createdAt?: Date;
+  updatedAt?: Date | null;
 }
 
 export class MfaRecoveryCode extends Model<MfaRecoveryCodeAttributes> {
@@ -13,5 +14,6 @@ export class MfaRecoveryCode extends Model<MfaRecoveryCodeAttributes> {
   static override casts: Record<string, CastType> = {
     usedAt: "datetime",
     createdAt: "datetime",
+    updatedAt: "datetime",
   };
 }

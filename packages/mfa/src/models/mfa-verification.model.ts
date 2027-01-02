@@ -10,6 +10,8 @@ export interface MfaVerificationAttributes {
   factorId: string;
   verifiedAt: Date;
   expiresAt: Date;
+  createdAt?: Date;
+  updatedAt?: Date | null;
 }
 
 export class MfaVerification extends Model<MfaVerificationAttributes> {
@@ -17,5 +19,7 @@ export class MfaVerification extends Model<MfaVerificationAttributes> {
   static override casts: Record<string, CastType> = {
     verifiedAt: "datetime",
     expiresAt: "datetime",
+    createdAt: "datetime",
+    updatedAt: "datetime",
   };
 }
