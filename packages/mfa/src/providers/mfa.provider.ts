@@ -27,7 +27,7 @@ export class MfaServiceProvider extends ServiceProvider {
     });
     this.container.register({
       token: MFA_SERVICE,
-      useClass: MfaService,
+      useFactory: () => new MfaService(this.config ?? {}),
       singleton: true,
     });
   }

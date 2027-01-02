@@ -17,6 +17,9 @@ import { VerificationManager } from "./verification/verification-manager.js";
 
 export interface MfaConfig {
   enabled?: boolean;
+  required?: boolean;
+  allowedMethods?: string[];
+  requireForOperations?: string[];
   drivers?: Record<string, any>;
   recoveryCodes?: { enabled?: boolean; count?: number };
   enrollment?: { gracePeriod?: number | null };

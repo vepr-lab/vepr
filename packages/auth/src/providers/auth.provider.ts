@@ -455,7 +455,6 @@ export class AuthServiceProvider extends ServiceProvider {
       },
       singleton: true,
     });
-
     this.jobHandlerRegistration = this.registerJobHandlers().catch(
       (error: any) => {
         console.error(
