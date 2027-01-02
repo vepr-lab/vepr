@@ -1,6 +1,6 @@
 {
   "name": "@vepr/mail",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Mail and communication transport abstraction for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -33,7 +33,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@vepr/core": "0.1.0-alpha.0",
+    "@vepr/core": "1.0.0-alpha.1",
     "nodemailer": "^10.0.1"
   },
   "devDependencies": {

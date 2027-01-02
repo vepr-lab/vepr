@@ -1,6 +1,6 @@
 {
   "name": "@vepr/auth",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0-alpha.1",
   "description": "Authentication, session management, and crypto adapters for Vepr",
   "author": "Damian Miller",
   "bugs": "https://github.com/vepr-lab/vepr/issues",
@@ -44,8 +44,8 @@
     "@oslojs/binary": "^1.0.0",
     "@oslojs/crypto": "^1.0.1",
     "@oslojs/encoding": "^1.1.0",
-    "@vepr/orm": "0.1.0-alpha.0",
-    "@vepr/core": "0.1.0-alpha.0",
+    "@vepr/orm": "1.0.0-alpha.1",
+    "@vepr/core": "1.0.0-alpha.1",
     "bcryptjs": "^3.0.3"
   },
   "devDependencies": {
