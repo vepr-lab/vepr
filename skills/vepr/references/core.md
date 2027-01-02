@@ -45,9 +45,9 @@ const same = await container.resolve(GREETING_SERVICE);
 
 Every module wires its bindings in a `ServiceProvider`:
 
-- **`register()`** — bind interfaces, tokens, and singletons into `this.container` (runs synchronously/in order before `boot()`).
-- **`boot()`** — run startup logic, register event listeners, or resolve already-bound dependencies.
-- **`commands()`** — return CLI `CommandEntry[]` classes for `@vepr/core/cli`.
+- **`register()`** - bind interfaces, tokens, and singletons into `this.container` (runs synchronously/in order before `boot()`).
+- **`boot()`** - run startup logic, register event listeners, or resolve already-bound dependencies.
+- **`commands()`** - return CLI `CommandEntry[]` classes for `@vepr/core/cli`.
 
 ```ts
 import { ServiceProvider } from "@vepr/core";
@@ -156,7 +156,12 @@ When running `bun vepr <command>`, `ConsoleApplication` locates the project root
 Extend `Command` from `@vepr/core/cli` and register via `ServiceProvider.commands()`:
 
 ```ts
-import { Command, type CommandInput, type Output, withSpinner } from "@vepr/core/cli";
+import {
+  Command,
+  type CommandInput,
+  type Output,
+  withSpinner,
+} from "@vepr/core/cli";
 
 export class SyncDataCommand extends Command {
   static signature =
