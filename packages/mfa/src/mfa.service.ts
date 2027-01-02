@@ -23,7 +23,10 @@ export interface MfaConfig {
   drivers?: Record<string, any>;
   recoveryCodes?: { enabled?: boolean; count?: number };
   enrollment?: { gracePeriod?: number | null };
-  verification?: { defaultTtl?: number };
+  verification?: {
+    defaultTtl?: number;
+    ttlByOperation?: Record<string, number>;
+  };
   policies?: any[];
 }
 
@@ -61,6 +64,13 @@ export class MfaService {
       }
     }
     return Buffer.from(stored, "base64").toString();
+  }
+
+  verificationTtl(operation?: string): number {
+    if (operation && this.config?.verification?.ttlByOperation?.[operation]) {
+      return this.config.verification.ttlByOperation[operation];
+    }
+    return this.config?.verification?.defaultTtl ?? 300;
   }
 
   async listFactors(userId: string): Promise<MfaFactorRecord[]> {
@@ -360,7 +370,7 @@ export class MfaService {
         method: "passkey",
         driverId: "passkey",
         factorId: factor.id,
-        ttlSeconds: this.config?.verification?.defaultTtl ?? 300,
+        ttlSeconds: this.verificationTtl(operation),
       });
     }
     try {
@@ -521,7 +531,7 @@ export class MfaService {
       method: driverId,
       driverId,
       factorId,
-      ttlSeconds: this.config?.verification?.defaultTtl ?? 300,
+      ttlSeconds: this.verificationTtl(operation),
     });
     try {
       eventBus.publish("system:mfa:verification-succeeded", {

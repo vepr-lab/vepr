@@ -19,7 +19,10 @@ export class MfaPolicyProviderImpl implements MfaPolicyProvider {
       Object.keys(this.cfg?.drivers ?? {}).filter(
         (k) => this.cfg.drivers[k]?.enabled !== false,
       );
-    const ttl = this.cfg?.verification?.defaultTtl ?? 300;
+    const ttl =
+      this.cfg?.verification?.ttlByOperation?.[context.operation] ??
+      this.cfg?.verification?.defaultTtl ??
+      300;
     const grace = this.cfg?.enrollment?.gracePeriod ?? null;
     let gracePeriodEndsAt: Date | null = null;
     if (grace && context.factors.length === 0) {
